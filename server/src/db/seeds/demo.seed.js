@@ -1,0 +1,164 @@
+import { generateToken } from '../../utils/tokens.js';
+import { hashPassword } from '../../utils/password.js';
+import { DEMO_STUDENT, FLOOR_LABELS, HOSTELS, STAFF, STUDENT_REGISTRY } from './data/demo.data.js';
+
+const roomNumberFor = (floor, index) => (floor === 0 ? `G0${index}` : `${floor}0${index}`);
+
+async function upsertHostelStructure(client, adminId) {
+  const hostelIds = {};
+  const blockIds = {};
+  const roomIds = {};
+  let roomsCreated = 0;
+
+  for (const hostel of HOSTELS) {
+    let hostelId = (await client.query('SELECT id FROM hostels WHERE code = $1 AND deleted_at IS NULL', [hostel.code]))
+      .rows[0]?.id;
+    if (!hostelId) {
+      hostelId = (
+        await client.query(
+          `INSERT INTO hostels (name, code, hostel_type, address, warden_name, warden_phone)
+           VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+          [hostel.name, hostel.code, hostel.type, hostel.address, hostel.wardenName, hostel.wardenPhone],
+        )
+      ).rows[0].id;
+    }
+    hostelIds[hostel.code] = hostelId;
+    await client.query(
+      `INSERT INTO hostel_qr_codes (hostel_id, token, generated_by)
+       SELECT $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM hostel_qr_codes WHERE hostel_id = $1 AND status <> 'revoked')`,
+      [hostelId, generateToken(32), adminId],
+    );
+
+    for (const block of hostel.blocks) {
+      let blockId = (
+        await client.query('SELECT id FROM blocks WHERE hostel_id = $1 AND code = $2 AND deleted_at IS NULL', [
+          hostelId,
+          block.code,
+        ])
+      ).rows[0]?.id;
+      if (!blockId) {
+        blockId = (
+          await client.query('INSERT INTO blocks (hostel_id, name, code) VALUES ($1, $2, $3) RETURNING id', [
+            hostelId,
+            block.name,
+            block.code,
+          ])
+        ).rows[0].id;
+      }
+      blockIds[`${hostel.code}/${block.code}`] = blockId;
+
+      for (let floor = 0; floor < block.floors; floor += 1) {
+        let floorId = (
+          await client.query('SELECT id FROM floors WHERE block_id = $1 AND floor_number = $2 AND deleted_at IS NULL', [
+            blockId,
+            floor,
+          ])
+        ).rows[0]?.id;
+        if (!floorId) {
+          floorId = (
+            await client.query('INSERT INTO floors (block_id, floor_number, label) VALUES ($1, $2, $3) RETURNING id', [
+              blockId,
+              floor,
+              FLOOR_LABELS[floor] ?? `Floor ${floor}`,
+            ])
+          ).rows[0].id;
+        }
+
+        for (let index = 1; index <= block.roomsPerFloor; index += 1) {
+          const roomNumber = roomNumberFor(floor, index);
+          let roomId = (
+            await client.query('SELECT id FROM rooms WHERE block_id = $1 AND room_number = $2 AND deleted_at IS NULL', [
+              blockId,
+              roomNumber,
+            ])
+          ).rows[0]?.id;
+          if (!roomId) {
+            roomId = (
+              await client.query(
+                'INSERT INTO rooms (block_id, floor_id, room_number, capacity) VALUES ($1, $2, $3, $4) RETURNING id',
+                [blockId, floorId, roomNumber, block.capacity],
+              )
+            ).rows[0].id;
+            roomsCreated += 1;
+            await client.query('INSERT INTO room_qr_codes (room_id, token, generated_by) VALUES ($1, $2, $3)', [
+              roomId,
+              generateToken(32),
+              adminId,
+            ]);
+          }
+          roomIds[`${hostel.code}/${block.code}/${roomNumber}`] = roomId;
+        }
+      }
+    }
+  }
+
+  return { hostelIds, blockIds, roomIds, roomsCreated };
+}
+
+export async function seedDemo(client, { log, demoPassword }) {
+  const adminId = (await client.query("SELECT user_id FROM admins ORDER BY admin_code LIMIT 1")).rows[0]?.user_id ?? null;
+  const { hostelIds, blockIds, roomIds, roomsCreated } = await upsertHostelStructure(client, adminId);
+  log(`   hostels: ${HOSTELS.length} (each with a QR code) · rooms: ${roomsCreated} created`);
+
+  const accounts = [];
+
+  // Maintenance staff
+  for (const member of STAFF) {
+    const exists = await client.query('SELECT 1 FROM maintenance_staff WHERE staff_code = $1', [member.code]);
+    if (exists.rowCount) continue;
+    const categoryId = (
+      await client.query('SELECT id FROM complaint_categories WHERE name = $1 AND deleted_at IS NULL', [member.category])
+    ).rows[0]?.id;
+    const hostelId = member.hostel ? hostelIds[member.hostel] : null;
+    const blockId = member.block ? blockIds[`${member.hostel}/${member.block}`] : null;
+    const { rows } = await client.query(
+      `INSERT INTO users (role, full_name, email, mobile, password_hash, password_changed_at)
+       VALUES ('staff', $1, $2, $3, $4, now()) RETURNING id`,
+      [member.fullName, member.email, member.mobile, await hashPassword(demoPassword)],
+    );
+    await client.query(
+      `INSERT INTO maintenance_staff (user_id, staff_code, category_id, department, hostel_id, block_id)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [rows[0].id, member.code, categoryId, member.department, hostelId, blockId],
+    );
+    accounts.push({ role: 'staff', login: member.code, password: demoPassword, name: `${member.fullName} (${member.category})` });
+  }
+
+  // College roster
+  for (const entry of STUDENT_REGISTRY) {
+    await client.query(
+      `INSERT INTO student_registry (register_number, full_name, department, academic_year, email, mobile, date_of_birth)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (register_number) DO NOTHING`,
+      [entry.registerNumber, entry.fullName, entry.department, entry.academicYear, entry.email, entry.mobile, entry.dateOfBirth],
+    );
+  }
+  log(`   student registry: ${STUDENT_REGISTRY.length} records`);
+
+  // One already-registered student
+  const studentExists = await client.query('SELECT 1 FROM students WHERE register_number = $1', [DEMO_STUDENT.registerNumber]);
+  if (!studentExists.rowCount) {
+    const registry = (
+      await client.query('SELECT * FROM student_registry WHERE register_number = $1', [DEMO_STUDENT.registerNumber])
+    ).rows[0];
+    const { rows } = await client.query(
+      `INSERT INTO users (role, full_name, email, mobile, password_hash, password_changed_at)
+       VALUES ('student', $1, $2, $3, $4, now()) RETURNING id`,
+      [registry.full_name, registry.email, registry.mobile, await hashPassword(demoPassword)],
+    );
+    const userId = rows[0].id;
+    await client.query(
+      `INSERT INTO students (user_id, register_number, department, academic_year, registry_id, verification_method, verified_at)
+       VALUES ($1, $2, $3, $4, $5, 'admin', now())`,
+      [userId, registry.register_number, registry.department, registry.academic_year, registry.id],
+    );
+    const roomId = roomIds[`${DEMO_STUDENT.hostel}/${DEMO_STUDENT.block}/${DEMO_STUDENT.room}`];
+    await client.query(
+      `INSERT INTO room_assignments (student_id, room_id, source, assigned_by) VALUES ($1, $2, 'admin_assignment', $3)`,
+      [userId, roomId, adminId],
+    );
+    accounts.push({ role: 'student', login: registry.register_number, password: demoPassword, name: registry.full_name });
+  }
+
+  return accounts;
+}

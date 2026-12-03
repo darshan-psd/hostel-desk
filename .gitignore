@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+
+# Environment files (never commit secrets)
+.env
+.env.*
+!.env.example
+
+# Uploaded files
+server/storage/uploads/*
+!server/storage/uploads/.gitkeep
+server/storage/test-uploads/
