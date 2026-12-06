@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { env } from '../../config/env.js';
-import { withTransaction } from '../../config/db.js';
+import { pool, withTransaction } from '../../config/db.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { logger } from '../../utils/logger.js';
@@ -69,6 +69,19 @@ export async function resolveHostelQrCode(token) {
   return { hostel: { name: qr.hostel_name, code: qr.hostel_code, type: qr.hostel_type }, blocks, departments };
 }
 
+/**
+ * A student pre-registered with a room (manual entry or import) must take that
+ * room, and their own reservation does not count against its capacity.
+ */
+async function assertAllocatedRoom(entry, roomId, db) {
+  if (entry.allocated_room_id && entry.allocated_room_id !== roomId) {
+    const label = await studentsRepository.allocatedRoomLabel(entry.allocated_room_id, db);
+    throw ApiError.conflict(`The hostel office has allocated you ${label}. Choose that room, or contact the hostel office to change it.`, 'ROOM_NOT_ALLOCATED');
+  }
+  const room = await roomsRepository.lockRoomForAssignment(roomId, db ?? pool, { exceptRegistryId: entry.id });
+  if (room && room.occupied >= room.capacity) throw roomFull();
+}
+
 /** Step 1 — check the details against the college roster and email a code. */
 export async function startRegistration(input, meta) {
   const { room: qr, note } = await resolvePlacement(input);
@@ -76,6 +89,7 @@ export async function startRegistration(input, meta) {
 
   const entry = await studentsRepository.findRegistryEntry(input.registerNumber);
   verification.assertMatchesRegistry(entry, input);
+  await assertAllocatedRoom(entry, qr.room_id);
 
   if (await studentsRepository.registerNumberTaken(entry.register_number)) {
     throw ApiError.conflict('An account already exists for this register number. Please sign in instead.', 'ALREADY_REGISTERED');
@@ -182,9 +196,13 @@ export async function completeRegistration({ verificationId, code, password }, m
     if (!otp || otp.consumed_at) throw verificationExpired();
     const details = otp.context;
 
-    const room = await roomsRepository.lockRoomForAssignment(details.roomId, client);
+    const room = await roomsRepository.lockRoomForAssignment(details.roomId, client, { exceptRegistryId: details.registryId });
     if (!room || !room.is_active || room.deleted_at) throw qrInvalid();
     if (room.occupied >= room.capacity) throw roomFull();
+    const allocation = await client.query('SELECT allocated_room_id FROM student_registry WHERE id = $1', [details.registryId]);
+    if (allocation.rows[0]?.allocated_room_id && allocation.rows[0].allocated_room_id !== details.roomId) {
+      throw ApiError.conflict('Your room allocation changed. Start registration again.', 'ROOM_NOT_ALLOCATED');
+    }
 
     if (await studentsRepository.registerNumberTaken(details.registerNumber, client)) {
       throw ApiError.conflict('An account already exists for this register number. Please sign in instead.', 'ALREADY_REGISTERED');

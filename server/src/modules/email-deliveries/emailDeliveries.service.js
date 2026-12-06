@@ -9,7 +9,7 @@ import { recordAdminAction } from '../audit/audit.service.js';
  * Message bodies and SMTP details are never returned — only metadata.
  */
 export async function listEmailDeliveries(query) {
-  const page = pagination(query, 25);
+  const page = pagination(query, 20);
   const where = [`d.channel = 'email'`];
   const params = [];
   const add = (value) => {

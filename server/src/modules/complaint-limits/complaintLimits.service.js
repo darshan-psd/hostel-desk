@@ -237,7 +237,7 @@ export async function listMonitoring(scope, query) {
     name: (a, b) => a.student.fullName.localeCompare(b.student.fullName),
   };
   filtered.sort(sorters[query.sort] ?? sorters.count_desc);
-  const page = pagination(query, 25);
+  const page = pagination(query, 20);
   return {
     period: { type: range.period, start: range.start, end: range.end, limitPeriod },
     settings: {

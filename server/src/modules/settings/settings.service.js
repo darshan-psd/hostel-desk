@@ -46,6 +46,26 @@ export const DEFAULTS = Object.freeze({
   // Student lifecycle. Auto-deactivation stays off unless an approved policy enables it.
   student_lifecycle: { graduationAlertDays: 30, autoDeactivateAfterGraduation: false, autoDeactivateGraceDays: 30 },
   'staff.specializations': [...DEFAULT_STAFF_SPECIALIZATIONS],
+  // Reports & Analytics: retention of generated PDFs, "needs attention" thresholds,
+  // recurring-issue criteria and background job limits.
+  'reports.analytics': {
+    retentionDays: 365,
+    attention: { minResolutionRate: 60, maxOverdue: 5, maxAvgResolutionHours: 72, minSatisfaction: 3 },
+    recurring: { minCount: 2, level: 'room' }, // same category reported ≥ minCount times at one room (or block) in the period
+    jobTimeoutMinutes: 10,
+    maxAttempts: 5,
+  },
+  // Student bulk import: upload limits, session lifetime, retention and mapping rules.
+  'students.import': {
+    maxFileMb: 5, // hard ceiling 20
+    maxRows: 5000, // hard ceiling 10000
+    sessionHours: 24, // unfinished import sessions (and their files) expire after this
+    retentionDays: 90, // row-level import data of finished imports is purged after this
+    rollNumberIsRegisterNumber: true, // the university uses one identifier: "roll number" = register number
+    requireRoom: false, // when true, every imported student must have a room
+    graduationMonthDay: '05-31', // a graduation *year* is stored as this date in that year
+    hostelAliases: {}, // extra spreadsheet names for hostels: { "Nethaji Hostel": "NGH" }
+  },
 });
 
 /** Read a system setting (cached for a minute), falling back to the built-in default. */
@@ -89,6 +109,8 @@ export async function getMaxComplaintImages() {
 export const getAutoCloseSettings = () => getObjectSetting('complaints.auto_close');
 export const getComplaintLimitSettings = () => getObjectSetting('complaint_limits');
 export const getReportSchedule = () => getObjectSetting('reports.schedule');
+export const getAnalyticsSettings = () => getObjectSetting('reports.analytics');
+export const getStudentImportSettings = () => getObjectSetting('students.import');
 export const getEmailEvents = () => getObjectSetting('notifications.email_events');
 export const getStudentLifecycleSettings = () => getObjectSetting('student_lifecycle');
 

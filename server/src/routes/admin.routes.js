@@ -8,6 +8,8 @@ import { adminManagementRouter } from '../modules/management/management.routes.j
 import monthlyReportsRoutes from '../modules/monthly-reports/monthlyReports.routes.js';
 import roomsRoutes from '../modules/rooms/rooms.admin.routes.js';
 import staffRoutes from '../modules/staff/staff.routes.js';
+import studentImportRoutes from '../modules/student-import/import.routes.js';
+import studentsAdminRoutes from '../modules/students/students.admin.routes.js';
 
 /**
  * Everything under /api/admin. The parent router has already applied
@@ -20,6 +22,8 @@ router.use('/complaints', complaintsRoutes);
 router.use('/staff', staffRoutes);
 router.use('/monthly-reports', monthlyReportsRoutes);
 router.use(insightsRoutes); // /dashboard, /reports, /feedback, /audit-logs, /settings
+router.use('/student-imports', studentImportRoutes);
+router.use(studentsAdminRoutes); // /students/summary|export|form-options|room-options|roster…, POST /students, PATCH /students/:id, /academic-departments — before /students/:id
 router.use(adminManagementRouter); // /users, /departments, /state-classifications, /students…, /complaint-limits, /email-deliveries
 router.use(categoriesRoutes); // /categories, /problems
 router.use(hostelsRoutes); // /hostels, /blocks, /floors

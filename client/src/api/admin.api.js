@@ -1,3 +1,4 @@
+import { downloadBlob } from '@/utils/csv.js';
 import { cleanParams, http, unwrap, unwrapList } from './http.js';
 
 const get = (url, { signal, params } = {}) => http.get(url, { signal, params: cleanParams(params) }).then(unwrap);
@@ -6,6 +7,12 @@ const post = (url, body) => http.post(url, body).then(unwrap);
 const put = (url, body) => http.put(url, body).then(unwrap);
 const patch = (url, body) => http.patch(url, body).then(unwrap);
 const del = (url) => http.delete(url).then(unwrap);
+/** Download a file response, using the server's file name when it sends one. */
+async function download(url, params, fallback) {
+  const res = await http.get(url, { params: cleanParams(params), responseType: 'blob', timeout: 180_000 });
+  downloadBlob(res.data, /filename="([^"]+)"/.exec(res.headers['content-disposition'] ?? '')?.[1] ?? fallback);
+}
+const imp = '/admin/student-imports';
 
 export const adminApi = {
   listAdmins: (options) => get('/admin/admins', options),
@@ -84,6 +91,49 @@ export const adminApi = {
     updateAcademic: (id, body) => patch(`/admin/students/${id}/academic`, body),
     bulkPreview: (filters) => post('/admin/students/bulk-deactivation/preview', filters),
     bulkDeactivate: (body) => post('/admin/students/bulk-deactivation', { ...body, confirm: true }),
+    summary: (params, options) => get('/admin/students/summary', { ...options, params }),
+    formOptions: (options) => get('/admin/students/form-options', options),
+    roomOptions: (params, options) => get('/admin/students/room-options', { ...options, params }),
+    create: (body) => post('/admin/students', body),
+    update: (id, body) => patch(`/admin/students/${id}`, body),
+    getRoster: (id, options) => get(`/admin/students/roster/${id}`, options),
+    updateRoster: (id, body) => patch(`/admin/students/roster/${id}`, body),
+    setRosterStatus: (id, body) => post(`/admin/students/roster/${id}/status`, body),
+    export: (params) => download('/admin/students/export', params, `DSU_Students.${params.format ?? 'csv'}`),
+  },
+
+  academicDepartments: {
+    list: (options) => get('/admin/academic-departments', options),
+    create: (body) => post('/admin/academic-departments', body),
+    update: (id, body) => patch(`/admin/academic-departments/${id}`, body),
+  },
+
+  /** Student bulk import (deterministic, local column mapping; nothing is written before confirm). */
+  imports: {
+    template: (withSamples = true) => download(`${imp}/template`, { samples: String(withSamples) }, 'DSU_Student_Import_Template.xlsx'),
+    fields: (options) => get(`${imp}/fields`, options),
+    settings: (options) => get(`${imp}/settings`, options),
+    saveSettings: (body) => put(`${imp}/settings`, body),
+    list: (params, options) => list(imp, params, options),
+    upload: (file, onUploadProgress) => {
+      const form = new FormData();
+      form.append('file', file);
+      return http.post(imp, form, { timeout: 180_000, onUploadProgress }).then(unwrap);
+    },
+    get: (id, options) => get(`${imp}/${id}`, options),
+    status: (id, options) => get(`${imp}/${id}/status`, options),
+    selectSheet: (id, body) => post(`${imp}/${id}/sheet`, body),
+    saveMapping: (id, body) => post(`${imp}/${id}/mapping`, body),
+    validate: (id) => post(`${imp}/${id}/validate`),
+    rows: (id, params, options) => list(`${imp}/${id}/rows`, params, options),
+    updateRow: (id, rowId, body) => patch(`${imp}/${id}/rows/${rowId}`, body),
+    resetRow: (id, rowId) => post(`${imp}/${id}/rows/${rowId}/reset`),
+    confirm: (id, body) => post(`${imp}/${id}/confirm`, { ...body, confirm: true }),
+    cancel: (id) => post(`${imp}/${id}/cancel`),
+    retry: (id) => post(`${imp}/${id}/retry`),
+    rollback: (id, reason) => post(`${imp}/${id}/rollback`, { reason, confirm: true }),
+    errorReport: (id) => download(`${imp}/${id}/errors`, {}, 'Import_errors.csv'),
+    summaryReport: (id) => download(`${imp}/${id}/summary.csv`, {}, 'Import_summary.csv'),
   },
 
   deactivationRequests: {

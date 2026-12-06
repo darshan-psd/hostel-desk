@@ -25,8 +25,9 @@ import { formatDateTime } from '@/utils/format.js';
 import EntityFormModal from '../components/EntityFormModal.jsx';
 import ReportView from '../components/ReportView.jsx';
 import { useLookups } from '../hooks/useLookups.js';
+import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const STATUS_TONES = { ready: 'green', generating: 'blue', failed: 'red', pending: 'amber', sent: 'green', skipped: 'gray' };
 
 const iso = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;

@@ -26,8 +26,9 @@ import { useToast } from '@/hooks/useToast.js';
 import { downloadBlob } from '@/utils/csv.js';
 import { getErrorMessage } from '@/utils/errors.js';
 import { formatDate, formatRelative } from '@/utils/format.js';
+import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const REVIEW_STATUS = {
   reviewed: 'Reviewed',
   no_action: 'No action needed',

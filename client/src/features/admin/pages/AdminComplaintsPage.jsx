@@ -19,8 +19,9 @@ import { useFilters } from '@/hooks/useFilters.js';
 import { downloadCsv } from '@/utils/csv.js';
 import { formatDateTime, formatRelative } from '@/utils/format.js';
 import { toOptions, useLookups } from '../hooks/useLookups.js';
+import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const KEYS = ['search', 'group', 'status', 'priority', 'categoryId', 'problemId', 'staffId', 'hostelId', 'blockId', 'roomId', 'from', 'to', 'overdue', 'unassigned', 'sort', 'departmentId', 'supervisorId', 'stateClassificationId', 'escalated', 'reopened', 'noSupervisor'];
 const FINISHED = ['resolved', 'verified', 'closed', 'rejected', 'cancelled'];
 

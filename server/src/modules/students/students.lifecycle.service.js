@@ -384,7 +384,7 @@ export async function recommendDeactivation(actor, scope, studentId, { reason, a
 }
 
 export async function listDeactivationRequests(query) {
-  const page = pagination(query, 25);
+  const page = pagination(query, 20);
   const status = query.status ?? 'pending';
   const { rows } = await pool.query(
     `SELECT r.id, r.student_id, r.reason, r.academic_status, r.status, r.created_at, r.decided_at, r.decision_note,

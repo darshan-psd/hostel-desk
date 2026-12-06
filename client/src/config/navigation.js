@@ -1,4 +1,12 @@
 import {
+  BarChart3,
+  Building,
+  FileClock,
+  MailCheck,
+  Smile,
+  Users,
+  Wrench,
+  ClipboardMinus,
   Bell,
   CalendarRange,
   KeyRound,
@@ -32,6 +40,25 @@ import {
  * Sidebar navigation per portal (matches the brief's sidebar for each role).
  * @type {Record<string, Array<{ title?: string, items: Array<{ label: string, to: string, icon: any, end?: boolean }> }>>}
  */
+/** "Reports & Analytics" section (admin also gets Email Report Settings). */
+function reportsNav(home, { admin = false, students = false } = {}) {
+  const base = `${home}/analytics`;
+  return {
+    title: 'Reports & Analytics',
+    items: [
+      { label: 'Analytics Dashboard', to: base, icon: BarChart3, end: true },
+      { label: 'Complaint Reports', to: `${base}/complaints`, icon: ClipboardMinus },
+      { label: 'Hostel Performance', to: `${base}/hostels`, icon: Building },
+      { label: 'Maintenance Reports', to: `${base}/maintenance`, icon: Wrench },
+      { label: 'Staff Performance', to: `${base}/staff`, icon: Users },
+      { label: 'Student Feedback', to: `${base}/feedback`, icon: Smile },
+      ...(students ? [{ label: 'Student Analytics', to: `${base}/students`, icon: GraduationCap }] : []),
+      { label: 'Report History', to: `${base}/history`, icon: FileClock },
+      ...(admin ? [{ label: 'Email Report Settings', to: `${base}/email-settings`, icon: MailCheck }] : []),
+    ],
+  };
+}
+
 /** Sidebar for the scoped console roles (warden, estate manager, supervisor). */
 function consoleNav(home, extra = []) {
   return [
@@ -42,6 +69,7 @@ function consoleNav(home, extra = []) {
       ],
     },
     ...extra,
+    reportsNav(home, { students: home === '/warden' }),
     {
       title: 'Account',
       items: [
@@ -82,6 +110,7 @@ export const NAVIGATION = {
         { label: 'Monthly Reports', to: '/admin/monthly-reports', icon: CalendarRange },
       ],
     },
+    reportsNav('/admin', { admin: true, students: true }),
     {
       title: 'People',
       items: [
@@ -139,6 +168,7 @@ export const NAVIGATION = {
         { label: 'My Assigned Complaints', to: '/staff/assigned', icon: Inbox },
         { label: 'In Progress', to: '/staff/in-progress', icon: Hammer },
         { label: 'Completed Work', to: '/staff/completed', icon: CircleCheckBig },
+        { label: 'My Performance', to: '/staff/analytics/staff', icon: BarChart3 },
       ],
     },
     {

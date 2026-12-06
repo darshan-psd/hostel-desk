@@ -1,5 +1,7 @@
 import { pool } from '../config/db.js';
 import { env } from '../config/env.js';
+import { processDeliveryQueue, processReportQueue, purgeExpiredReports, runDueSchedules } from '../modules/analytics/analytics.jobs.js';
+import { maintainImports } from '../modules/student-import/import.service.js';
 import { processReportDeliveries, runScheduledReport } from '../modules/monthly-reports/monthlyReports.service.js';
 import { runGraduationCheck } from '../modules/students/students.lifecycle.service.js';
 import { logger } from '../utils/logger.js';
@@ -13,6 +15,7 @@ import { checkOverdueComplaints } from './overdueMonitor.js';
  *   - graduation check (alerts; deactivates only if the policy allows)
  *   - scheduled monthly report (previous month, on the configured day/hour)
  *   - report email delivery (PDF + CSV attachments)
+ *   - Reports & Analytics: due schedules → report queue → email deliveries → retention
  *
  * Each job is independently safe to run on several API instances: rows are
  * claimed with SKIP LOCKED / unique keys, and a session advisory lock keeps two
@@ -27,6 +30,12 @@ export const JOBS = {
   graduationCheck: runGraduationCheck,
   monthlyReport: runScheduledReport,
   reportDelivery: processReportDeliveries,
+  // Reports & Analytics (weekly / monthly / yearly schedules, PDF queue, emails, retention)
+  analyticsSchedules: runDueSchedules,
+  analyticsReports: processReportQueue,
+  analyticsDeliveries: processDeliveryQueue,
+  analyticsRetention: purgeExpiredReports,
+  studentImports: maintainImports,
 };
 
 /** Run every job once (used by the timer and by `npm run jobs:run`). */

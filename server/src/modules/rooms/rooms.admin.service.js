@@ -61,7 +61,7 @@ async function requireFloorForRooms(floorId, db) {
 }
 
 export async function listRooms(query) {
-  const page = pagination(query, 25);
+  const page = pagination(query, 20);
   const { rows, total } = await roomsAdminRepository.listRooms({ ...query, limit: page.pageSize, offset: page.offset });
   return { items: rows.map(toRoomDto), meta: pageMeta(page, total) };
 }

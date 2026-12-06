@@ -3,7 +3,7 @@ import { likePattern, pageMeta, pagination } from '../../utils/request.js';
 
 /** Admin security view of recent sign-in attempts (successes and failures). */
 export async function listLoginAttempts(query) {
-  const page = pagination(query, 50);
+  const page = pagination(query, 20);
   const where = ['TRUE'];
   const params = [];
   const add = (value) => {

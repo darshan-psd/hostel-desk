@@ -15,8 +15,9 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle.js';
 import { useFilters } from '@/hooks/useFilters.js';
 import { formatDate } from '@/utils/format.js';
 import { toOptions, useLookups } from '../hooks/useLookups.js';
+import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 
 export default function AdminFeedbackPage() {
   useDocumentTitle('Feedback');

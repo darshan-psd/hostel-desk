@@ -6,9 +6,11 @@ import Button from '@/components/ui/Button.jsx';
 import FormField from '@/components/ui/FormField.jsx';
 import Input from '@/components/ui/Input.jsx';
 import Modal from '@/components/ui/Modal.jsx';
+import Pagination from '@/components/ui/Pagination.jsx';
 import Select from '@/components/ui/Select.jsx';
 import Textarea from '@/components/ui/Textarea.jsx';
 import { ACADEMIC_STATUS, ACCOUNT_STATUS } from '@/constants/complaints.js';
+import { usePagedRows } from '@/hooks/usePagedRows.js';
 import { useToast } from '@/hooks/useToast.js';
 import { formatDate } from '@/utils/format.js';
 import { getErrorMessage, getFieldErrors } from '@/utils/errors.js';
@@ -25,6 +27,7 @@ export default function BulkDeactivationDialog({ open, hostels = [], onClose, on
   const toast = useToast();
   const [filters, setFilters] = useState({ graduationBefore: '', admissionYear: '', academicStatusFilter: '', hostelId: '' });
   const [preview, setPreview] = useState(null);
+  const paged = usePagedRows(preview?.items ?? []);
   const [selected, setSelected] = useState(new Set());
   const [reason, setReason] = useState('');
   const [academicStatus, setAcademicStatus] = useState('graduated');
@@ -155,7 +158,7 @@ export default function BulkDeactivationDialog({ open, hostels = [], onClose, on
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {preview.items.map((item) => (
+                    {paged.visible.map((item) => (
                       <tr key={item.id} className={item.eligible ? '' : 'opacity-50'}>
                         <td className="px-3 py-2">
                           <input
@@ -182,7 +185,9 @@ export default function BulkDeactivationDialog({ open, hostels = [], onClose, on
                   </tbody>
                 </table>
               </div>
-            ) : (
+            ) : null}
+            {paged.active && <Pagination page={paged.page} pageSize={paged.pageSize} total={paged.total} onPageChange={paged.setPage} />}
+            {preview.items.length ? null : (
               <Alert tone="info">No students match these filters.</Alert>
             )}
 

@@ -20,8 +20,9 @@ import { useToast } from '@/hooks/useToast.js';
 import StaffFormModal from '../components/StaffFormModal.jsx';
 import TempPasswordDialog from '../components/TempPasswordDialog.jsx';
 import { toOptions, useLookups } from '../hooks/useLookups.js';
+import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 
 const columns = [
   {

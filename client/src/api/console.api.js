@@ -35,6 +35,7 @@ export function consoleApi(role) {
     students: {
       list: (params, options) => list(`${base}/students`, params, options),
       get: (id, options) => get(`${base}/students/${id}`, options),
+      summary: (params, options) => get(`${base}/students/summary`, { ...options, params }),
       recommendDeactivation: (id, body) => post(`/manage/students/${id}/recommend-deactivation`, body),
     },
     limits: {

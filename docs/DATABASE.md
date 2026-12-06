@@ -8,6 +8,8 @@ PostgreSQL 13+. The schema is defined by the numbered files in [`server/src/db/m
 | `002_registration_otp_context.sql` | `otp_verifications.context` (the server-verified registration details each code was issued for), `resend_count`, `last_sent_at` |
 | `003_hostel_qr_codes.sql` | `hostel_qr_codes`: one live registration QR code per hostel (students choose block and room) |
 | `004_six_roles_workflow_reporting.sql` | Six roles, departments and routing, Food state classifications, the extended lifecycle (`verified`, `closed`, reopen cycles, escalation), student account lifecycle, complaint-limit monitoring, login attempts, notification dedupe and monthly reports. **Additive only**: no table is dropped or truncated, and existing `HMD-…` tickets stay valid |
+| `005_reports_analytics.sql` | Reports & Analytics: `report_schedules`, `generated_reports`, `report_delivery_logs`, `report_audit_logs` and three disabled default schedules. **Additive only.** Manual rollback: `005_reports_analytics.down.sql` (ignored by the migrator) |
+| `006_student_management_import.sql` | Student management and bulk import: `academic_departments` (seeded from existing department names), `student_import_sessions`, `student_import_rows`; optional roster columns on `student_registry` (alternate mobile, course, batch, admission and graduation dates, `allocated_room_id`, bed, `source` roster/manual/excel, `import_session_id`, created/updated by, deactivation) and on `students` (alternate mobile, batch, admission date, bed). A unique email index on the roster is created only if existing data has no duplicates. **Additive only.** Manual rollback: `006_student_management_import.down.sql` |
 
 ## Entity overview
 
@@ -60,7 +62,7 @@ admin_audit_logs (append-only) · system_settings · ticket_counters · otp_veri
 | | `maintenance_staff` | Staff ID, maintenance category, `department_id`, `specialization`, assigned hostel/block, availability |
 | | `auth_sessions` | Refresh-token sessions (SHA-256 hashes only), rotation and revocation |
 | | `password_reset_tokens` | Hashed, single-use, expiring reset tokens |
-| | `student_registry` | The college roster used to verify students at registration |
+| | `student_registry` | The college roster used to verify students at registration. Since 006 also the target of manual add and Excel import (`source`); an active, unregistered entry with `allocated_room_id` reserves a bed. Entries are deactivated, never deleted |
 | | `otp_verifications` | Keyed-hash one-time codes with attempt and resend limits; `context` holds the verified room, roster record and contact details |
 | Structure | `hostels`, `blocks`, `floors`, `rooms` | Hostel hierarchy; room numbers are unique per block |
 | | `room_assignments` | Which student is in which room, and when (`vacated_at IS NULL` = current) |
@@ -82,6 +84,13 @@ admin_audit_logs (append-only) · system_settings · ticket_counters · otp_veri
 | | `report_recipients` | Extra management email recipients (admins always receive reports) |
 | | `report_deliveries` | Email deliveries per report, batch and recipient (unique), with attempts and errors |
 | | `report_downloads` | Who downloaded which report in which format |
+| Reports & Analytics | `report_schedules` | Weekly/monthly/yearly schedules: time, timezone, report type, filters, recipients (to/cc/bcc), options, `enabled` (default false), `next_run_at`; soft delete |
+| | `generated_reports` | Each generated report: type, trigger (`manual` or `scheduled`), period, filters, scope, status (`queued` → `generating` → `generated` → `sending` → `sent`/`failed`), stored PDF path, attempts and retry time. A partial unique index allows one scheduled report per schedule, type, period and scope |
+| | `report_delivery_logs` | One row per recipient and batch (unique): type to/cc/bcc, status `pending`/`accepted`/`skipped`/`failed`, attempts, provider message id, error |
+| | `report_audit_logs` | Generate, download, send, retry, delete and schedule changes. UPDATE and DELETE are blocked by a trigger |
+| Students | `academic_departments` | Controlled list of academic departments: name (unique, case-insensitive), code, aliases, active flag, soft delete. Used by the student form and import resolution |
+| | `student_import_sessions` | One bulk import: file metadata and hash, sheets, headers, mapping, duplicate mode (`skip`/`update`/`strict_new`), import mode (`strict`/`valid_only`), status (`mapping_required` → `ready` → `processing` → `completed`/`completed_with_errors`/`failed`, or `cancelled`/`expired`), summary (incl. rollback), row counts, idempotency key (unique), attempts and lock time for recovery, uploader and confirmer |
+| | `student_import_rows` | One spreadsheet row per session (unique row number): raw cells, admin overrides (originals never changed), normalised values, resolved ids, issues, proposed changes, status, exclusion, matched and resulting roster ids. Deleted with the session after the retention period |
 | Admin | `admin_audit_logs` | Who did what, to which record, with before/after JSON. UPDATE and DELETE are blocked by a trigger |
 | | `system_settings` | Key/JSON settings (e.g. SLA hours per priority) |
 

@@ -16,8 +16,9 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle.js';
 import { useFilters } from '@/hooks/useFilters.js';
 import { useToast } from '@/hooks/useToast.js';
 import { formatDateTime } from '@/utils/format.js';
+import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const STATUS_TONES = { pending: 'amber', approved: 'green', rejected: 'gray' };
 
 /** Wardens recommend deactivating a student; the admin approves (account deactivated) or rejects. */
