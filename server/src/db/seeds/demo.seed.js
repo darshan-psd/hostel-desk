@@ -1,6 +1,6 @@
 import { generateToken } from '../../utils/tokens.js';
 import { hashPassword } from '../../utils/password.js';
-import { DEMO_STUDENT, FLOOR_LABELS, HOSTELS, STAFF, STUDENT_REGISTRY } from './data/demo.data.js';
+import { DEMO_STUDENT, DEMO_STUDENT_GRADUATING, FLOOR_LABELS, HOSTELS, MANAGEMENT, STAFF, STUDENT_REGISTRY } from './data/demo.data.js';
 
 const roomNumberFor = (floor, index) => (floor === 0 ? `G0${index}` : `${floor}0${index}`);
 
@@ -101,11 +101,46 @@ export async function seedDemo(client, { log, demoPassword }) {
   log(`   hostels: ${HOSTELS.length} (each with a QR code) · rooms: ${roomsCreated} created`);
 
   const accounts = [];
+  const departmentId = async (code) => (await client.query('SELECT id FROM departments WHERE code = $1 AND deleted_at IS NULL', [code])).rows[0]?.id ?? null;
+
+  // Management: wardens, estate manager, supervisors
+  for (const person of MANAGEMENT) {
+    const exists = await client.query('SELECT 1 FROM management_staff WHERE employee_code = $1', [person.code]);
+    if (exists.rowCount) continue;
+    const { rows } = await client.query(
+      `INSERT INTO users (role, full_name, email, mobile, password_hash, password_changed_at)
+       VALUES ($1, $2, $3, $4, $5, now()) RETURNING id`,
+      [person.role, person.fullName, person.email, person.mobile, await hashPassword(demoPassword)],
+    );
+    const userId = rows[0].id;
+    await client.query('INSERT INTO management_staff (user_id, role, employee_code, designation) VALUES ($1, $2, $3, $4)', [
+      userId,
+      person.role,
+      person.code,
+      person.designation,
+    ]);
+    for (const code of person.hostels ?? []) {
+      await client.query('INSERT INTO management_hostel_scopes (user_id, hostel_id) VALUES ($1, $2)', [userId, hostelIds[code]]);
+    }
+    for (const code of person.departments ?? []) {
+      await client.query('INSERT INTO management_department_scopes (user_id, department_id) VALUES ($1, $2)', [userId, await departmentId(code)]);
+    }
+    for (const code of person.defaultFor ?? []) {
+      await client.query('UPDATE departments SET default_supervisor_id = $2 WHERE code = $1 AND default_supervisor_id IS NULL', [code, userId]);
+    }
+    accounts.push({ role: person.role, login: person.code, password: demoPassword, name: `${person.fullName} (${person.designation})` });
+  }
 
   // Maintenance staff
   for (const member of STAFF) {
     const exists = await client.query('SELECT 1 FROM maintenance_staff WHERE staff_code = $1', [member.code]);
-    if (exists.rowCount) continue;
+    if (exists.rowCount) {
+      await client.query(
+        `UPDATE maintenance_staff SET department_id = COALESCE(department_id, $2), specialization = COALESCE(specialization, $3) WHERE staff_code = $1`,
+        [member.code, await departmentId(member.departmentCode), member.specialization],
+      );
+      continue;
+    }
     const categoryId = (
       await client.query('SELECT id FROM complaint_categories WHERE name = $1 AND deleted_at IS NULL', [member.category])
     ).rows[0]?.id;
@@ -117,9 +152,9 @@ export async function seedDemo(client, { log, demoPassword }) {
       [member.fullName, member.email, member.mobile, await hashPassword(demoPassword)],
     );
     await client.query(
-      `INSERT INTO maintenance_staff (user_id, staff_code, category_id, department, hostel_id, block_id)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [rows[0].id, member.code, categoryId, member.department, hostelId, blockId],
+      `INSERT INTO maintenance_staff (user_id, staff_code, category_id, department, hostel_id, block_id, department_id, specialization)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [rows[0].id, member.code, categoryId, member.department, hostelId, blockId, await departmentId(member.departmentCode), member.specialization],
     );
     accounts.push({ role: 'staff', login: member.code, password: demoPassword, name: `${member.fullName} (${member.category})` });
   }
@@ -135,12 +170,11 @@ export async function seedDemo(client, { log, demoPassword }) {
   }
   log(`   student registry: ${STUDENT_REGISTRY.length} records`);
 
-  // One already-registered student
-  const studentExists = await client.query('SELECT 1 FROM students WHERE register_number = $1', [DEMO_STUDENT.registerNumber]);
-  if (!studentExists.rowCount) {
-    const registry = (
-      await client.query('SELECT * FROM student_registry WHERE register_number = $1', [DEMO_STUDENT.registerNumber])
-    ).rows[0];
+  // Registered students (one active, one close to graduation)
+  for (const demo of [DEMO_STUDENT, DEMO_STUDENT_GRADUATING]) {
+    const studentExists = await client.query('SELECT 1 FROM students WHERE register_number = $1', [demo.registerNumber]);
+    if (studentExists.rowCount) continue;
+    const registry = (await client.query('SELECT * FROM student_registry WHERE register_number = $1', [demo.registerNumber])).rows[0];
     const { rows } = await client.query(
       `INSERT INTO users (role, full_name, email, mobile, password_hash, password_changed_at)
        VALUES ('student', $1, $2, $3, $4, now()) RETURNING id`,
@@ -148,11 +182,12 @@ export async function seedDemo(client, { log, demoPassword }) {
     );
     const userId = rows[0].id;
     await client.query(
-      `INSERT INTO students (user_id, register_number, department, academic_year, registry_id, verification_method, verified_at)
-       VALUES ($1, $2, $3, $4, $5, 'admin', now())`,
-      [userId, registry.register_number, registry.department, registry.academic_year, registry.id],
+      `INSERT INTO students (user_id, register_number, department, academic_year, registry_id, verification_method, verified_at,
+                             course, admission_year, expected_graduation_date)
+       VALUES ($1, $2, $3, $4, $5, 'admin', now(), $6, $7, $8)`,
+      [userId, registry.register_number, registry.department, registry.academic_year, registry.id, demo.course, demo.admissionYear, demo.expectedGraduationDate],
     );
-    const roomId = roomIds[`${DEMO_STUDENT.hostel}/${DEMO_STUDENT.block}/${DEMO_STUDENT.room}`];
+    const roomId = roomIds[`${demo.hostel}/${demo.block}/${demo.room}`];
     await client.query(
       `INSERT INTO room_assignments (student_id, room_id, source, assigned_by) VALUES ($1, $2, 'admin_assignment', $3)`,
       [userId, roomId, adminId],

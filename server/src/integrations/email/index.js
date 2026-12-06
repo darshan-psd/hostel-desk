@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import { env } from '../../config/env.js';
 import { logger } from '../../utils/logger.js';
+import { maskEmail } from '../../utils/mask.js';
 
 /**
  * Email delivery behind a small transport interface:
@@ -40,7 +41,9 @@ function logToConsole(message, note = 'console transport — not actually sent')
   const divider = '─'.repeat(60);
   logger.info(
     `\n${divider}\n✉  Email (${note})\n` +
-      `From:    ${message.from}\nTo:      ${message.to}\nSubject: ${message.subject}\n\n${message.text}\n${divider}`,
+      `From:    ${message.from}\nTo:      ${message.to}\nSubject: ${message.subject}\n` +
+      (message.attachments?.length ? `Attachments: ${message.attachments.map((a) => a.filename).join(', ')}\n` : '') +
+      `\n${message.text}\n${divider}`,
   );
 }
 
@@ -60,19 +63,20 @@ const transports = {
       return { transport: 'smtp', delivered: false, skipped: true };
     }
     const info = await smtp().sendMail(message);
-    logger.info(`✉  Email sent to ${message.to}: "${message.subject}" (${info.messageId})`);
+    logger.info(`✉  Email sent to ${maskEmail(message.to)}: "${message.subject}" (${info.messageId})`);
     return { transport: 'smtp', delivered: true, messageId: info.messageId };
   },
 };
 
 /**
- * @param {{ to: string, subject: string, text: string, html?: string }} message
+ * @param {{ to: string, subject: string, text: string, html?: string,
+ *           attachments?: Array<{ filename: string, content: Buffer|string, contentType?: string }> }} message
  * @returns {Promise<{ transport: string, delivered: boolean, skipped?: boolean, messageId?: string }>}
  */
-export async function sendEmail({ to, subject, text, html }) {
+export async function sendEmail({ to, subject, text, html, attachments }) {
   const transport = transports[env.EMAIL_TRANSPORT];
   if (!transport) throw new Error(`Unknown EMAIL_TRANSPORT "${env.EMAIL_TRANSPORT}"`);
-  return transport({ from: env.EMAIL_FROM, to, subject, text, html });
+  return transport({ from: env.EMAIL_FROM, to, subject, text, html, ...(attachments?.length ? { attachments } : {}) });
 }
 
 /** Check SMTP credentials at startup so a bad password shows up immediately in the log. */
@@ -83,7 +87,7 @@ export async function verifyEmailTransport() {
   }
   try {
     await smtp().verify();
-    logger.info(`Email: SMTP ready (${env.SMTP_HOST}:${env.SMTP_PORT} as ${env.SMTP_USER}).`);
+    logger.info(`Email: SMTP ready (${env.SMTP_HOST}:${env.SMTP_PORT} as ${maskEmail(env.SMTP_USER)}).`);
   } catch (err) {
     logger.error(`Email: SMTP login failed (${err.code ?? err.message}). Check SMTP_* in server/.env.`);
   }

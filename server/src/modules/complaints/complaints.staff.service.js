@@ -1,4 +1,5 @@
 import { pool } from '../../config/db.js';
+import { SQL } from '../../constants/complaints.js';
 import { pageMeta, pagination } from '../../utils/request.js';
 import { loadComplaintDetail } from './complaintDetail.js';
 import { listComplaints } from './complaints.query.js';
@@ -10,7 +11,7 @@ export async function getStaffDashboard(staffId) {
             count(DISTINCT c.id) FILTER (WHERE a.ended_at IS NULL AND c.status = 'in_progress') AS in_progress,
             count(DISTINCT c.id) FILTER (WHERE a.completed_at IS NOT NULL) AS completed,
             count(DISTINCT c.id) FILTER (WHERE a.ended_at IS NULL AND c.status = 'admin_review') AS awaiting_review,
-            count(DISTINCT c.id) FILTER (WHERE a.ended_at IS NULL AND c.status = 'resolved') AS approved
+            count(DISTINCT c.id) FILTER (WHERE a.ended_at IS NULL AND c.status IN ${SQL.DONE}) AS approved
        FROM complaint_assignments a
        JOIN complaints c ON c.id = a.complaint_id AND c.deleted_at IS NULL
       WHERE a.staff_id = $1`,

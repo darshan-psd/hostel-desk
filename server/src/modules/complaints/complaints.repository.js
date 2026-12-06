@@ -1,4 +1,5 @@
 import { pool } from '../../config/db.js';
+import { SQL } from '../../constants/complaints.js';
 
 // ─── Writes ─────────────────────────────────────────────────────────────────
 
@@ -17,8 +18,10 @@ export async function insertComplaint(complaint, db) {
   const { rows } = await db.query(
     `INSERT INTO complaints
        (ticket_id, student_id, room_id, category_id, problem_id, category_name, problem_title,
-        custom_problem, description, priority, status, due_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'submitted', $11)
+        custom_problem, description, priority, status, due_at,
+        department_id, state_classification_id, state_classification_name, supervisor_id, supervisor_assigned_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'submitted', $11, $12, $13, $14, $15,
+             CASE WHEN $15::int IS NULL THEN NULL ELSE now() END)
      RETURNING id, ticket_id, status, priority, created_at`,
     [
       complaint.ticketId,
@@ -32,25 +35,41 @@ export async function insertComplaint(complaint, db) {
       complaint.description,
       complaint.priority,
       complaint.dueAt,
+      complaint.departmentId ?? null,
+      complaint.stateClassificationId ?? null,
+      complaint.stateClassificationName ?? null,
+      complaint.supervisorId ?? null,
     ],
   );
   return rows[0];
 }
 
-export async function insertStatusHistory({ complaintId, fromStatus = null, toStatus, changedBy, actorRole, note = null }, db) {
+export async function insertStatusHistory(
+  { complaintId, fromStatus = null, toStatus, changedBy, actorRole, note = null, event = 'status_changed', metadata = {} },
+  db,
+) {
   await db.query(
-    `INSERT INTO complaint_status_history (complaint_id, from_status, to_status, changed_by, actor_role, note)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [complaintId, fromStatus, toStatus, changedBy, actorRole, note],
+    `INSERT INTO complaint_status_history (complaint_id, from_status, to_status, changed_by, actor_role, note, event, metadata)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [complaintId, fromStatus, toStatus, changedBy, actorRole, note, event, JSON.stringify(metadata)],
   );
 }
 
 export async function insertImages(images, db) {
   for (const image of images) {
     await db.query(
-      `INSERT INTO complaint_images (complaint_id, uploaded_by, kind, storage_key, original_name, mime_type, size_bytes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [image.complaintId, image.uploadedBy, image.kind, image.storageKey, image.originalName, image.mimeType, image.sizeBytes],
+      `INSERT INTO complaint_images (complaint_id, uploaded_by, kind, storage_key, original_name, mime_type, size_bytes, reopen_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        image.complaintId,
+        image.uploadedBy,
+        image.kind,
+        image.storageKey,
+        image.originalName,
+        image.mimeType,
+        image.sizeBytes,
+        image.reopenId ?? null,
+      ],
     );
   }
 }
@@ -70,7 +89,12 @@ const DETAIL_SELECT = `
   SELECT c.id, c.ticket_id, c.student_id, c.room_id, c.category_id, c.problem_id, c.category_name, c.problem_title,
          c.custom_problem, c.description, c.priority, c.status, c.status_changed_at, c.due_at, c.resolved_at,
          c.reopen_count, c.overdue_notified_at, c.created_at, c.updated_at,
-         (c.due_at < now() AND c.status NOT IN ('resolved', 'rejected', 'cancelled')) AS is_overdue,
+         c.verified_at, c.closed_at, c.last_reopened_at, c.last_activity_at, c.resolution_notes,
+         c.escalation_level, c.escalated_at, c.supervisor_id, c.supervisor_assigned_at,
+         c.department_id, d.name AS department_name, d.kind AS department_kind, d.is_maintenance AS department_is_maintenance,
+         c.state_classification_id, c.state_classification_name,
+         spu.full_name AS supervisor_name, spu.email AS supervisor_email,
+         (c.due_at < now() AND ${SQL.OPEN('c')}) AS is_overdue,
          p.is_other, cc.icon AS category_icon,
          su.full_name AS student_name, su.email AS student_email, su.mobile AS student_mobile,
          s.register_number, s.department AS student_department, s.academic_year,
@@ -85,7 +109,9 @@ const DETAIL_SELECT = `
     JOIN rooms r    ON r.id = c.room_id
     JOIN floors f   ON f.id = r.floor_id
     JOIN blocks b   ON b.id = r.block_id
-    JOIN hostels h  ON h.id = b.hostel_id`;
+    JOIN hostels h  ON h.id = b.hostel_id
+    LEFT JOIN departments d ON d.id = c.department_id
+    LEFT JOIN users spu ON spu.id = c.supervisor_id`;
 
 export async function findComplaint(complaintId, db = pool) {
   const { rows } = await db.query(`${DETAIL_SELECT} WHERE c.id = $1 AND c.deleted_at IS NULL`, [complaintId]);
@@ -105,8 +131,14 @@ export async function findStudentComplaint(complaintId, studentId, db = pool) {
 export async function lockComplaint(complaintId, db) {
   const { rows } = await db.query(
     `SELECT c.id, c.ticket_id, c.student_id, c.status, c.priority, c.created_at, c.custom_problem, c.problem_title,
-            c.category_name, c.description
-       FROM complaints c WHERE c.id = $1 AND c.deleted_at IS NULL FOR UPDATE`,
+            c.category_id, c.category_name, c.description, c.department_id, c.supervisor_id, c.escalation_level,
+            c.resolved_at, c.verified_at, c.closed_at, c.reopen_count, c.state_classification_name,
+            b.id AS block_id, b.hostel_id
+       FROM complaints c
+       JOIN rooms r ON r.id = c.room_id
+       JOIN blocks b ON b.id = r.block_id
+      WHERE c.id = $1 AND c.deleted_at IS NULL
+        FOR UPDATE OF c`,
     [complaintId],
   );
   return rows[0] ?? null;
@@ -122,7 +154,7 @@ export async function findTicketForStudent(ticketId, studentId) {
 
 export async function listImages(complaintId, db = pool) {
   const { rows } = await db.query(
-    `SELECT id, kind, mime_type, size_bytes, original_name, uploaded_by, created_at
+    `SELECT id, kind, mime_type, size_bytes, original_name, uploaded_by, reopen_id, created_at
        FROM complaint_images WHERE complaint_id = $1 AND deleted_at IS NULL ORDER BY id`,
     [complaintId],
   );
@@ -147,7 +179,7 @@ export async function findImage(imageId, db = pool) {
 
 export async function listHistory(complaintId, db = pool) {
   const { rows } = await db.query(
-    `SELECT h.id, h.from_status, h.to_status, h.actor_role, h.note, h.created_at, u.full_name AS actor_name
+    `SELECT h.id, h.from_status, h.to_status, h.actor_role, h.note, h.event, h.metadata, h.created_at, u.full_name AS actor_name
        FROM complaint_status_history h
        LEFT JOIN users u ON u.id = h.changed_by
       WHERE h.complaint_id = $1
@@ -171,10 +203,10 @@ export async function listRemarks(complaintId, visibilities, db = pool) {
 
 export async function listAssignments(complaintId, db = pool) {
   const { rows } = await db.query(
-    `SELECT a.id, a.staff_id, a.assigned_by, a.assigned_at, a.note, a.acknowledged_at, a.accepted_at, a.started_at,
+    `SELECT a.id, a.staff_id, a.assigned_by, a.assigned_by_role, a.assigned_at, a.note, a.acknowledged_at, a.accepted_at, a.started_at,
             a.completed_at, a.ended_at, a.end_reason,
             su.full_name AS staff_name, su.mobile AS staff_mobile, su.email AS staff_email,
-            ms.staff_code, ms.availability, sc.name AS staff_category,
+            ms.staff_code, ms.availability, ms.specialization, sc.name AS staff_category,
             au.full_name AS assigned_by_name
        FROM complaint_assignments a
        JOIN users su ON su.id = a.staff_id
@@ -205,20 +237,69 @@ export async function findFeedback(complaintId, db = pool) {
   return rows[0] ?? null;
 }
 
-/** Location label + student name for notifications. */
+/** Everything notifications and emails need about a complaint: location, student and routing. */
 export async function findNotificationContext(complaintId, db) {
   const { rows } = await db.query(
-    `SELECT su.full_name AS student_name, h.code AS hostel_code, b.name AS block_name, r.room_number
+    `SELECT su.full_name AS student_name, s.register_number, h.id AS hostel_id, h.name AS hostel_name, h.code AS hostel_code,
+            b.id AS block_id, b.name AS block_name, f.label AS floor_label, f.floor_number, r.room_number,
+            c.department_id, d.name AS department_name, c.supervisor_id, c.state_classification_name, c.created_at
        FROM complaints c
        JOIN users su ON su.id = c.student_id
+       JOIN students s ON s.user_id = c.student_id
        JOIN rooms r ON r.id = c.room_id
+       JOIN floors f ON f.id = r.floor_id
        JOIN blocks b ON b.id = r.block_id
        JOIN hostels h ON h.id = b.hostel_id
+       LEFT JOIN departments d ON d.id = c.department_id
       WHERE c.id = $1`,
     [complaintId],
   );
   const row = rows[0];
-  return row ? { studentName: row.student_name, location: `${row.hostel_code} · ${row.block_name} · Room ${row.room_number}` } : {};
+  if (!row) return {};
+  return {
+    studentName: row.student_name,
+    registerNumber: row.register_number,
+    location: `${row.hostel_code} · ${row.block_name} · Room ${row.room_number}`,
+    hostelId: row.hostel_id,
+    hostelName: row.hostel_name,
+    blockId: row.block_id,
+    blockName: row.block_name,
+    floor: row.floor_label ?? `Floor ${row.floor_number}`,
+    roomNumber: row.room_number,
+    departmentId: row.department_id,
+    departmentName: row.department_name,
+    supervisorId: row.supervisor_id,
+    stateClassification: row.state_classification_name,
+    submittedAt: row.created_at,
+  };
+}
+
+/** Every reopening cycle of a complaint, oldest first. */
+export async function listReopens(complaintId, db = pool) {
+  const { rows } = await db.query(
+    `SELECT r.id, r.reopen_number, r.reason, r.previous_status, r.previous_resolved_at, r.previous_verified_at,
+            r.previous_closed_at, r.reopened_by_role, r.reopened_at, u.full_name AS reopened_by_name
+       FROM complaint_reopens r LEFT JOIN users u ON u.id = r.reopened_by
+      WHERE r.complaint_id = $1
+      ORDER BY r.reopen_number`,
+    [complaintId],
+  );
+  return rows;
+}
+
+export async function insertReopen(
+  { complaintId, reopenNumber, reason, previousStatus, previousResolvedAt, previousVerifiedAt, previousClosedAt, reopenedBy, reopenedByRole },
+  db,
+) {
+  const { rows } = await db.query(
+    `INSERT INTO complaint_reopens
+       (complaint_id, reopen_number, reason, previous_status, previous_resolved_at, previous_verified_at,
+        previous_closed_at, reopened_by, reopened_by_role)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     RETURNING id, reopened_at`,
+    [complaintId, reopenNumber, reason, previousStatus, previousResolvedAt, previousVerifiedAt, previousClosedAt, reopenedBy, reopenedByRole],
+  );
+  return rows[0];
 }
 
 // ─── Student summaries ──────────────────────────────────────────────────────
@@ -255,7 +336,7 @@ export async function listStudentFeedback(studentId) {
          FROM complaints c
          JOIN complaint_categories cc ON cc.id = c.category_id
          LEFT JOIN feedback fb ON fb.complaint_id = c.id
-        WHERE c.student_id = $1 AND c.status = 'resolved' AND fb.id IS NULL AND c.deleted_at IS NULL
+        WHERE c.student_id = $1 AND c.status IN ${SQL.DONE} AND fb.id IS NULL AND c.deleted_at IS NULL
         ORDER BY c.resolved_at DESC NULLS LAST`,
       [studentId],
     ),

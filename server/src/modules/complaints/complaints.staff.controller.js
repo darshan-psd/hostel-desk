@@ -35,5 +35,5 @@ export async function uploadPhotos(req, res) {
 
 export async function complete(req, res) {
   const complaint = await actions.complete(actorFrom(req), req.validated.params.id, req.body, req.files ?? []);
-  sendSuccess(res, complaint, { message: 'Marked as completed. The hostel office will review your work.' });
+  sendSuccess(res, complaint, { message: 'Marked as completed. Your supervisor will verify the work.' });
 }

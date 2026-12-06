@@ -1,4 +1,5 @@
 import { withTransaction } from '../config/db.js';
+import { SQL } from '../constants/complaints.js';
 import { logger } from '../utils/logger.js';
 import * as notifications from '../modules/notifications/notifications.service.js';
 
@@ -17,7 +18,7 @@ export async function checkOverdueComplaints() {
       `SELECT c.id, c.ticket_id, c.student_id, c.priority, c.custom_problem, c.problem_title
          FROM complaints c
         WHERE c.deleted_at IS NULL
-          AND c.status NOT IN ('resolved', 'rejected', 'cancelled')
+          AND ${SQL.OPEN('c')}
           AND c.due_at < now()
           AND c.overdue_notified_at IS NULL
         ORDER BY c.due_at

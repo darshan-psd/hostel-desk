@@ -35,7 +35,7 @@ after(closePool);
 
 describe('GET /api/student/complaint-options', () => {
   it('lists active categories with their problems, "Other Problem" last', async () => {
-    assert.equal(catalogue.length, 6);
+    assert.equal(catalogue.length, 10, 'six original categories + Civil Maintenance, Food, Laundry, Safety & Security');
     const electrical = catalogue.find((c) => c.name === 'Electrical');
     assert.equal(electrical.icon, 'zap');
     assert.deepEqual(electrical.problems.at(-1), { id: electrical.problems.at(-1).id, title: 'Other Problem', isOther: true });
@@ -64,17 +64,25 @@ describe('POST /api/student/complaints', () => {
     });
     assert.equal(res.status, 201);
     const complaint = res.body.data;
-    assert.equal(complaint.ticketId, `HMD-${YEAR}-00001`);
+    assert.equal(complaint.ticketId, `HHD-${YEAR}-000001`);
     assert.equal(complaint.status, 'submitted');
     assert.equal(complaint.priority, 'medium');
     assert.equal(complaint.title, 'Fan not working');
     assert.equal(complaint.category.name, 'Electrical');
     assert.equal(complaint.location.roomNumber, '101');
     assert.equal(complaint.location.hostel.code, 'NGH');
-    assert.deepEqual(complaint.images, { complaint: [], completion: [] });
+    assert.deepEqual(complaint.images, { complaint: [], completion: [], reopen: [] });
 
-    const history = await pool.query('SELECT from_status, to_status, actor_role FROM complaint_status_history WHERE complaint_id = $1', [complaint.id]);
-    assert.deepEqual(history.rows, [{ from_status: null, to_status: 'submitted', actor_role: 'student' }]);
+    const history = await pool.query(
+      'SELECT from_status, to_status, actor_role, event FROM complaint_status_history WHERE complaint_id = $1 ORDER BY id',
+      [complaint.id],
+    );
+    assert.deepEqual(history.rows, [
+      { from_status: null, to_status: 'submitted', actor_role: 'student', event: 'submitted' },
+      { from_status: 'submitted', to_status: 'submitted', actor_role: 'system', event: 'supervisor_assigned' },
+    ]);
+    assert.equal(complaint.department.name, 'Electrical', 'routed to the category’s department');
+    assert.equal(complaint.supervisor.fullName, 'P. Senthil', 'and to the department’s default supervisor');
 
     const due = await pool.query("SELECT round(extract(epoch FROM due_at - created_at) / 3600) AS hours FROM complaints WHERE id = $1", [complaint.id]);
     assert.equal(due.rows[0].hours, 72, 'medium priority SLA');
@@ -82,7 +90,7 @@ describe('POST /api/student/complaints', () => {
 
   it('issues sequential ticket ids and notifies the student and every admin', async () => {
     const res = await submit(student, { ...problem('Plumbing', 'Water leakage'), priority: 'emergency' });
-    assert.equal(res.body.data.ticketId, `HMD-${YEAR}-00002`);
+    assert.equal(res.body.data.ticketId, `HHD-${YEAR}-000002`);
 
     const { rows } = await pool.query(
       `SELECT u.role, n.type, n.title FROM notifications n JOIN users u ON u.id = n.user_id
@@ -194,7 +202,7 @@ describe('POST /api/student/complaints', () => {
   });
 
   it('keeps the original category and problem names after the catalogue changes', async () => {
-    const { rows } = await pool.query(`SELECT id FROM complaints WHERE ticket_id = 'HMD-${YEAR}-00001'`);
+    const { rows } = await pool.query(`SELECT id FROM complaints WHERE ticket_id = 'HHD-${YEAR}-000001'`);
     await pool.query("UPDATE predefined_problems SET title = 'Ceiling fan fault' WHERE title = 'Fan not working'");
     const res = await request(app).get(`/api/student/complaints/${rows[0].id}`).set(bearer(student));
     assert.equal(res.body.data.title, 'Fan not working');
@@ -204,7 +212,7 @@ describe('POST /api/student/complaints', () => {
 describe('Access control', () => {
   it('students only see their own complaints', async () => {
     // Register a second student directly for the test.
-    const { rows } = await pool.query("SELECT id FROM complaints WHERE ticket_id = $1", [`HMD-${YEAR}-00001`]);
+    const { rows } = await pool.query("SELECT id FROM complaints WHERE ticket_id = $1", [`HHD-${YEAR}-000001`]);
     await pool.query(`INSERT INTO users (role, full_name, email, password_hash)
                       SELECT 'student', 'Rahul Nair', 'rahul.nair@example.com', password_hash FROM users WHERE email = 'priya.sharma@example.com'`);
     await pool.query(`INSERT INTO students (user_id, register_number, department, academic_year)
@@ -226,8 +234,8 @@ describe('Access control', () => {
 
 describe('GET /api/student/dashboard', () => {
   it('summarises the student’s complaints by status group, newest first', async () => {
-    await pool.query("UPDATE complaints SET status = 'in_progress' WHERE ticket_id = $1", [`HMD-${YEAR}-00002`]);
-    await pool.query("UPDATE complaints SET status = 'resolved' WHERE ticket_id = $1", [`HMD-${YEAR}-00003`]);
+    await pool.query("UPDATE complaints SET status = 'in_progress' WHERE ticket_id = $1", [`HHD-${YEAR}-000002`]);
+    await pool.query("UPDATE complaints SET status = 'resolved' WHERE ticket_id = $1", [`HHD-${YEAR}-000003`]);
     const res = await request(app).get('/api/student/dashboard').set(bearer(student));
     assert.equal(res.status, 200);
     const { counts, recent } = res.body.data;
@@ -237,6 +245,6 @@ describe('GET /api/student/dashboard', () => {
     assert.equal(counts.resolved, 1);
     assert.equal(counts.byStatus.submitted, 2);
     assert.equal(recent.length, 4);
-    assert.equal(recent[0].ticketId, `HMD-${YEAR}-00004`);
+    assert.equal(recent[0].ticketId, `HHD-${YEAR}-000004`);
   });
 });

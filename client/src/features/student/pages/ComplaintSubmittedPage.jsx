@@ -49,12 +49,13 @@ export default function ComplaintSubmittedPage() {
           <span className="mx-auto grid size-14 place-items-center rounded-full bg-emerald-100 text-emerald-600 ring-8 ring-emerald-50">
             <CircleCheckBig className="size-7" aria-hidden="true" />
           </span>
-          <h1 className="mt-5 text-2xl font-bold tracking-tight text-slate-900">Complaint submitted</h1>
+          <h1 className="mt-5 text-2xl font-bold tracking-tight text-slate-900">Complaint submitted successfully</h1>
           <p className="mx-auto mt-2 max-w-md text-[15px] text-slate-500">
-            The hostel office has been notified and will review it shortly. Keep your ticket number for reference.
+            Your complaint token is <span className="font-mono font-semibold text-slate-800">{complaint.ticketId}</span>. The hostel office has been notified.
+            Use this token to track the complaint; it stays the same even if the complaint is reopened.
           </p>
           <div className="mt-5 inline-flex items-center gap-3 rounded-xl border border-slate-200 bg-white py-2 pl-4 pr-2 shadow-xs">
-            <span className="text-xs font-medium uppercase tracking-wide text-slate-400">Ticket</span>
+            <span className="text-xs font-medium uppercase tracking-wide text-slate-400">Token</span>
             <span className="font-mono text-lg font-bold tracking-tight text-slate-900">{complaint.ticketId}</span>
             <CopyButton text={complaint.ticketId} />
           </div>

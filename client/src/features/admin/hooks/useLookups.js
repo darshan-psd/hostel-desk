@@ -1,9 +1,10 @@
 import { useAsync } from '@/hooks/useAsync.js';
-import { adminApi } from '@/api/admin.api.js';
+import { useConsole } from '@/hooks/useConsole.js';
 
-/** Categories (with problems), hostels (with blocks) and active staff for admin filters and dialogs. */
+/** Categories (with problems), hostels (with blocks), staff, departments and supervisors for console filters and dialogs (scoped by the server). */
 export function useLookups(reloadKey = 0) {
-  return useAsync((signal) => adminApi.complaints.lookups({ signal }), [reloadKey]);
+  const { api, role } = useConsole();
+  return useAsync((signal) => api.complaints.lookups({ signal }), [reloadKey, role]);
 }
 
 export const toOptions = (items = [], label = (item) => item.name) =>

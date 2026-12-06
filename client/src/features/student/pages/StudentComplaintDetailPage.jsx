@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { ArrowLeft, FileSearch, History, MessageSquare, RotateCcw, Route, Star } from 'lucide-react';
+import { ArrowLeft, CircleCheckBig, FileSearch, History, MessageSquare, RotateCcw, Route, Star } from 'lucide-react';
 import { studentApi } from '@/api/student.api.js';
 import AssignmentCard from '@/components/complaints/AssignmentCard.jsx';
 import ComplaintDetailsCard from '@/components/complaints/ComplaintDetailsCard.jsx';
@@ -8,6 +8,8 @@ import ComplaintHeader from '@/components/complaints/ComplaintHeader.jsx';
 import ComplaintProgress from '@/components/complaints/ComplaintProgress.jsx';
 import ComplaintTimeline from '@/components/complaints/ComplaintTimeline.jsx';
 import RemarksList from '@/components/complaints/RemarksList.jsx';
+import ReopenHistoryCard from '@/components/complaints/ReopenHistoryCard.jsx';
+import Alert from '@/components/ui/Alert.jsx';
 import Button from '@/components/ui/Button.jsx';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card.jsx';
 import EmptyState from '@/components/ui/EmptyState.jsx';
@@ -20,6 +22,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle.js';
 import { useToast } from '@/hooks/useToast.js';
 import { formatDateTime } from '@/utils/format.js';
 import FeedbackForm from '../components/FeedbackForm.jsx';
+import ReopenDialog from '../components/ReopenDialog.jsx';
 
 /** Track Complaint: full progress, timeline, remarks, photos; reopen and feedback. */
 export default function StudentComplaintDetailPage() {
@@ -28,6 +31,7 @@ export default function StudentComplaintDetailPage() {
   const { data, loading, error, reload } = useAsync((signal) => studentApi.getComplaint(id, { signal }), [id]);
   const [complaint, setComplaint] = useState(null);
   const [reopening, setReopening] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [editingFeedback, setEditingFeedback] = useState(false);
   const current = complaint?.id === Number(id) ? complaint : data;
   useDocumentTitle(current ? current.ticketId : 'Complaint');
@@ -47,6 +51,7 @@ export default function StudentComplaintDetailPage() {
 
   const canReopen = current.actions.includes('reopen');
   const canRate = current.actions.includes('feedback');
+  const canConfirm = current.actions.includes('confirm');
 
   return (
     <>
@@ -56,13 +61,28 @@ export default function StudentComplaintDetailPage() {
       <ComplaintHeader
         complaint={current}
         actions={
-          canReopen && (
-            <Button variant="secondary" leftIcon={RotateCcw} onClick={() => setReopening(true)}>
-              Not fixed? Reopen
-            </Button>
+          (canConfirm || canReopen) && (
+            <>
+              {canConfirm && (
+                <Button variant="success" leftIcon={CircleCheckBig} onClick={() => setConfirming(true)}>
+                  Yes, it's fixed
+                </Button>
+              )}
+              {canReopen && (
+                <Button variant="secondary" leftIcon={RotateCcw} onClick={() => setReopening(true)}>
+                  Not fixed? Reopen
+                </Button>
+              )}
+            </>
           )
         }
       />
+
+      {canConfirm && (
+        <Alert tone="success" className="mb-6" title="The work has been checked and marked resolved">
+          Please confirm it is fixed, or reopen it if the problem is still there. Your complaint keeps the same token ({current.ticketId}) if reopened.
+        </Alert>
+      )}
 
       <Card className="mb-6">
         <CardHeader title="Progress" icon={Route} />
@@ -109,6 +129,8 @@ export default function StudentComplaintDetailPage() {
 
           <ComplaintDetailsCard complaint={current} />
 
+          <ReopenHistoryCard complaint={current} />
+
           <Card>
             <CardHeader title="Remarks" description="Updates from the hostel office and maintenance staff." icon={MessageSquare} />
             <CardBody>
@@ -118,7 +140,7 @@ export default function StudentComplaintDetailPage() {
         </div>
 
         <div className="space-y-6">
-          <AssignmentCard assignment={current.assignment} emptyText="The hostel office will assign a staff member soon." />
+          <AssignmentCard assignment={current.assignment} emptyText="The supervisor will assign a staff member soon." />
           <Card>
             <CardHeader title="Status history" icon={History} />
             <CardBody>
@@ -128,18 +150,33 @@ export default function StudentComplaintDetailPage() {
         </div>
       </div>
 
+      {reopening && (
+        <ReopenDialog
+          open
+          complaint={current}
+          onClose={() => setReopening(false)}
+          onReopened={(updated) => {
+            setComplaint(updated);
+            setReopening(false);
+            toast.success(`Complaint reopened successfully. Your original complaint token (${updated.ticketId}) has been retained.`);
+          }}
+        />
+      )}
       <ReasonDialog
-        open={reopening}
-        onClose={() => setReopening(false)}
-        title="Reopen this complaint?"
-        description="Tell the hostel office what's still wrong. They'll review it and may send someone again."
-        label="What's still not fixed?"
-        placeholder="e.g. The fan stopped working again the next day."
-        confirmLabel="Reopen complaint"
-        onSubmit={async (reason) => {
-          const updated = await studentApi.reopen(current.id, reason);
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        title="Confirm the problem is fixed?"
+        description="The complaint is marked Verified. You can still rate the service."
+        label="Comments"
+        required={false}
+        fieldName="comments"
+        tone="success"
+        confirmLabel="Confirm fixed"
+        onSubmit={async (comments) => {
+          const updated = await studentApi.confirm(current.id, comments);
           setComplaint(updated);
-          toast.success('Complaint reopened. The hostel office has been notified.');
+          setConfirming(false);
+          toast.success('Thanks for confirming. The complaint is marked as verified.');
         }}
       />
     </>

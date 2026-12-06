@@ -18,7 +18,9 @@
     "db:reset": "node scripts/db-reset.js",
     "test": "node --test --test-concurrency=1 --import ./tests/setup-env.js \"tests/**/*.test.js\"",
     "qr:links": "node scripts/qr-links.js",
-    "email:test": "node scripts/email-test.js"
+    "email:test": "node scripts/email-test.js",
+    "db:backup": "node scripts/db-backup.js",
+    "jobs:run": "node scripts/jobs-run.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -32,6 +34,7 @@
     "morgan": "^1.12.1",
     "multer": "^2.5.0",
     "nodemailer": "^10.6.2",
+    "pdfkit": "^0.21.0",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
   },

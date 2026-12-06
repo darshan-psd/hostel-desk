@@ -1,8 +1,8 @@
 # Hostel Help & Maintenance Desk
 
-A web application for college hostels. Students report maintenance problems, administrators review and assign them, and maintenance staff resolve them. Each role has its own portal.
+A web application for college hostels. Students report problems (maintenance, Food, Laundry, safety…). Wardens, the estate manager and department supervisors manage them, maintenance staff fix them, and the hostel coordinator (admin) oversees everything. Each of the six roles has its own portal.
 
-> **Status:** all 8 phases from the brief are implemented. [PROGRESS.md](PROGRESS.md) maps every requirement to where it lives.
+> **Status:** the original 8 phases and the six-role upgrade are implemented. See [PROGRESS.md](PROGRESS.md), [CHECKLIST.md](CHECKLIST.md) (what is tested), [PLAN.md](PLAN.md), [docs/API.md](docs/API.md) and [docs/DATABASE.md](docs/DATABASE.md).
 
 
 ## What it does
@@ -10,7 +10,10 @@ A web application for college hostels. Students report maintenance problems, adm
 | Portal | Highlights |
 |---|---|
 | **Student** (`/student`) | <ul><li>Register once by scanning the room QR code: details are checked against the college roster, then a code is sent to the college email.</li><li>Raise complaints (category → problem, priority, photos).</li><li>My Complaints, Track Complaint (progress stepper + timeline), Complaint History.</li><li>Notifications, feedback (rating), reopen if not fixed, profile.</li></ul> |
-| **Admin** (`/admin`), shared by 3 admin accounts | <ul><li>Dashboard: 8 clickable cards and 7 charts.</li><li>Complaint management: search, 10+ filters, CSV export.</li><li>Actions: review, assign/reassign, priority, remarks with visibility, approve/rework, reject, cancel, reopen.</li><li>Management: staff accounts, students, hostels → blocks → floors → rooms, room assignments and transfers, QR codes (download/print/regenerate), categories and problems.</li><li>Feedback, reports, audit log, settings.</li></ul> |
+| **Admin** (`/admin`), shared by 3 admin accounts | <ul><li>Dashboard: 8 clickable cards and 7 charts.</li><li>Complaint management: search, 10+ filters, CSV export.</li><li>Actions: review, assign/reassign, priority, remarks with visibility, approve/rework, reject, cancel, reopen.</li><li>Management: staff accounts, students, hostels → blocks → floors → rooms, room assignments and transfers, QR codes (download/print/regenerate), categories and problems.</li><li>Feedback, reports, audit log, settings.</li><li>Management users (wardens, estate managers, supervisors with scopes), departments and Food sections, student lifecycle (deactivate, bulk, requests), complaint limits, monthly reports (PDF/CSV, scheduled email), email outbox, login activity.</li></ul> |
+| **Warden** (`/warden`) | <ul><li>Dashboard and complaints for their hostel / blocks only.</li><li>Review, forward, escalate, reject, close, remarks.</li><li>Students of their hostel; recommend deactivation to the admin.</li><li>Complaint-limit monitoring and reviews.</li></ul> |
+| **Estate Manager** (`/estate`) | <ul><li>Campus-wide (or department-scoped) dashboard with department performance, escalations and team workload.</li><li>Forward, escalate, verify, close.</li></ul> |
+| **Supervisor** (`/supervisor`) | <ul><li>Complaints routed to their departments.</li><li>Assign their department's staff, verify completed work or request rework, close.</li></ul> |
 | **Maintenance staff** (`/staff`) | <ul><li>Only their assigned complaints.</li><li>Accept, start work, remarks, completion photos.</li><li>Mark completed → goes to admin review.</li><li>In Progress and Completed Work lists, notifications.</li></ul> |
 
 ## Tech stack
@@ -57,9 +60,13 @@ Running `npm run db:setup` (or `npm run db:seed:demo`) creates:
 |------|--------------|----------|-------|
 | Admin | `admin1@example.com` / `admin2@…` / `admin3@…` | `Admin@12345` | Must choose a new password at first sign-in |
 | Student | `22CSE1001` (or `priya.sharma@example.com`) | `Demo@12345` | Linked to Nilgiri Girls Hostel · Block A · Room 101 |
-| Staff | `STF-E01`, `STF-P01`, `STF-N01`, `STF-F01`, `STF-C01` | `Demo@12345` | Electrical, Plumbing, Wi-Fi, Furniture, Cleaning |
+| Staff | `STF-E01`, `STF-P01`, `STF-N01`, `STF-F01`, `STF-C01`, `STF-K01`, `STF-L01`, `STF-S01` | `Demo@12345` | Electrical, Plumbing, Wi-Fi, Furniture, Cleaning, Food, Laundry, Security |
+| Warden | `WRD-NGH`, `WRD-ABH` | `Demo@12345` | Nilgiri Girls Hostel / Aravali Boys Hostel |
+| Estate Manager | `EST-01` | `Demo@12345` | All departments |
+| Supervisor | `SUP-MNT`, `SUP-FOOD`, `SUP-SVC` | `Demo@12345` | Maintenance / Food / Laundry, Security and General |
+| Student | `21ITE1007` | `Demo@12345` | Aravali Boys Hostel; expected graduation this year (lifecycle demo) |
 
-Users can sign in with an **email, student register number, staff ID or admin ID**. The app sends each user to their own portal (`/student`, `/admin`, `/staff`).
+Users can sign in with an **email, student register number, staff ID, admin ID or employee ID**. The app sends each user to their own portal (`/student`, `/staff`, `/admin`, `/warden`, `/estate`, `/supervisor`).
 
 The demo data also includes 2 hostels, 3 blocks, 36 rooms (each with a QR code) and an 8-student college roster used to verify registrations. Change the default passwords via `SEED_*` in `server/.env`.
 
@@ -108,6 +115,8 @@ To test on a phone on the same Wi-Fi:
 | `npm run lint` | ESLint for the client |
 | `npm run build` | Production build of the client into `client/dist` |
 | `npm start` | Start the API without watch mode |
+| `cd server && npm run db:backup` | `pg_dump` the database to `server/backups/` (git-ignored). Set `PG_DUMP=/path/to/pg_dump` if the default one is older than the server |
+| `cd server && npm run jobs:run` | Run the background jobs once (overdue, auto-close, graduation check, monthly report, report delivery). For cron when `JOBS_ENABLED=false` |
 
 Every seed script is idempotent, so re-running one never duplicates rows.
 
@@ -168,6 +177,7 @@ hostel_desk/
 | `/api/registration/*` | public: QR room look-up, identity verification, account creation |
 | `/api/files/*` | signed, expiring links to private files (complaint photos) |
 | `/api/notifications/*` | any signed-in user, own notifications only |
+| `/api/manage/*` | admin, warden, estate manager, supervisor: dashboard, complaints (+ actions), supervisors; students and complaint limits (admin, warden). Results are limited to the caller's scope |
 | `/api/admin/*` | admins only: dashboard, complaints (+ actions), staff, students, hostels/blocks/floors, rooms, QR codes, categories/problems, feedback, reports, audit logs, settings |
 | `/api/student/*` | students only: dashboard, complaint options, own complaints (+ reopen, feedback, track), profile, room linking |
 | `/api/staff/*` | maintenance staff only: dashboard, assigned complaints (+ accept, start, remarks, photos, complete) |
@@ -175,17 +185,27 @@ hostel_desk/
 **Complaint lifecycle.** All status rules live in `server/src/modules/complaints/workflow.js`:
 
 ```
-Submitted → Reviewed → Assigned → Accepted → In Progress → Completed → Admin Review → Resolved
-                (Rejected / Cancelled close it; Reopened sends it back to the queue)
+Submitted → Under Review → Assigned → Accepted → In Progress → Completed → Pending Verification
+  → Resolved (supervisor verified) → Verified (student confirmed) → Closed
+(Rejected / Cancelled end it early; Reopened keeps the same token and sends it back to the queue)
 ```
+
+New complaints go to the category's department and that department's default supervisor. The token format is `HHD-YYYY-NNNNNN`.
 
 How actions run:
 - Every action locks the complaint row.
 - It checks the role and the current status.
 - The status history, notifications and admin audit entry are written in the same transaction.
-- Staff completion always lands in **Admin Review**. Only an admin can resolve it, or send it back for rework.
+- Staff completion always lands in **Pending Verification**. The supervisor (or estate manager / admin) verifies it or sends it back for rework.
 
-**Overdue alerts.** A background check runs every 5 minutes (`OVERDUE_CHECK_MINUTES`). It alerts admins once when an open complaint passes its target time; per-priority targets are set in **Admin → Settings**.
+**Background jobs.** `server/src/jobs/scheduler.js` runs every `JOBS_INTERVAL_MINUTES` (default 5) under a PostgreSQL advisory lock, so several API instances never duplicate work:
+- overdue alerts (per-priority targets in **Admin → Settings**)
+- auto-close of verified or unconfirmed resolved complaints
+- graduation alerts
+- the monthly report: on the configured day (default the 1st, 06:00 Asia/Kolkata) the previous month's report is generated **once** and emailed with PDF and CSV attachments
+- report email delivery
+
+The notification email outbox is drained every `EMAIL_POLL_SECONDS`, with retries up to `EMAIL_MAX_ATTEMPTS`. Failures show in **Admin → Email Outbox**.
 
 **Student identity verification** happens in two steps, all in `server/src/modules/registration/identityVerification.js`. That one file can be swapped for college SSO or SMS later.
 - The register number, name, department and year must match the college roster (`student_registry`).
@@ -219,7 +239,7 @@ Responses use one envelope: `{ success: true, data, message?, meta? }` or `{ suc
 npm test
 ```
 
-The tests create (if needed) and **wipe** the database named in `TEST_DATABASE_URL`, plus `server/storage/test-uploads`. The name must end in `_test`, which protects your dev data. There are 72 tests across five files.
+The tests create (if needed) and **wipe** the database named in `TEST_DATABASE_URL`, plus `server/storage/test-uploads`. The name must end in `_test`, which protects your dev data. There are 114 tests across seven files (the five below, plus `email-delivery.test.js` and `six-roles.test.js`, which cover the roles, scopes, Food/Laundry routing, the full verify/confirm/close flow, reopen cycles, complaint limits, student lifecycle, management users, monthly reports, auto-close and the email outbox).
 
 **`auth.test.js`:**
 - sign-in by each identifier type
@@ -267,3 +287,16 @@ The tests create (if needed) and **wipe** the database named in `TEST_DATABASE_U
 - Configure a real email transport before relying on password reset and registration codes (see `server/src/integrations/email`).
 - Keep `DEV_SHOW_OTP=false`; the API refuses to start in production otherwise.
 - Consider stripping photo EXIF data (location) by re-encoding uploads before going live.
+
+### Upgrading an existing installation (six-role release)
+
+1. **Back up:** `cd server && npm run db:backup`.
+2. **Migrate:** `npm run db:migrate` applies `004_six_roles_workflow_reporting.sql`. It is additive: no data is dropped, and existing `HMD-…` tickets stay valid.
+3. **Reference data:** `npm run db:seed` adds departments and Food sections and maps existing categories to departments. Existing accounts are never changed. Do **not** run `db:seed:demo` on production.
+4. **Configure:**
+   - Create the real wardens (with their hostels), estate manager and supervisors (with departments) under **Admin → Management Users**.
+   - Set each department's default supervisor under **Admin → Departments**.
+   - Review **Settings**: closing and reopen window, complaint limits, report schedule, email events and student lifecycle.
+   - Add report recipients under **Monthly Reports**.
+5. **Environment:** set `APP_TIMEZONE` (default `Asia/Kolkata`). Keep `JOBS_ENABLED=true` on at least one instance, or run `npm run jobs:run` from cron. The SMTP settings must be real for emails to send (see `server/.env.example`).
+6. **Rollback:** restore the backup (see [docs/DATABASE.md](docs/DATABASE.md#backups-and-rollback)).

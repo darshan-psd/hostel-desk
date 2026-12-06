@@ -49,6 +49,13 @@ export default function StudentDashboard() {
         </Alert>
       )}
 
+      {data?.account?.complaintRestricted && (
+        <Alert tone="warning" title="New complaints are restricted for your account" className="mb-6">
+          {data.account.restrictionReason && <>{data.account.restrictionReason} </>}
+          Emergencies can still be reported with Emergency priority. Contact the hostel office if you have questions.
+        </Alert>
+      )}
+
       {error ? (
         <Card>
           <ErrorState message="We couldn't load your dashboard. Please try again." onRetry={reload} />

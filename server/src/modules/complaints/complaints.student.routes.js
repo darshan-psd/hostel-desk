@@ -5,10 +5,11 @@ import { validate } from '../../middleware/validate.js';
 import * as controller from './complaints.student.controller.js';
 import {
   complaintParamsSchema,
+  confirmSchema,
   createComplaintSchema,
   feedbackSchema,
   listComplaintsSchema,
-  reasonSchema,
+  reopenSchema,
   trackSchema,
 } from './complaints.validation.js';
 
@@ -24,7 +25,8 @@ router.get('/complaints', validate({ query: listComplaintsSchema }), controller.
 router.post('/complaints', complaintCreateLimiter, complaintImagesUpload, validate({ body: createComplaintSchema }), controller.create);
 router.get('/complaints/track', validate({ query: trackSchema }), controller.track);
 router.get('/complaints/:id', byId, controller.show);
-router.post('/complaints/:id/reopen', byId, validate({ body: reasonSchema }), controller.reopen);
+router.post('/complaints/:id/reopen', byId, complaintImagesUpload, validate({ body: reopenSchema }), controller.reopen);
+router.post('/complaints/:id/confirm', byId, validate({ body: confirmSchema }), controller.confirm);
 router.post('/complaints/:id/feedback', byId, validate({ body: feedbackSchema }), controller.feedback);
 
 export default router;

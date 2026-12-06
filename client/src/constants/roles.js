@@ -1,14 +1,32 @@
 export const ROLES = Object.freeze({
-  STUDENT: 'student',
   ADMIN: 'admin',
+  WARDEN: 'warden',
+  ESTATE_MANAGER: 'estate_manager',
+  SUPERVISOR: 'supervisor',
   STAFF: 'staff',
+  STUDENT: 'student',
 });
 
+/** Roles that use the management console (complaints, students, dashboards). */
+export const CONSOLE_ROLES = Object.freeze([ROLES.ADMIN, ROLES.WARDEN, ROLES.ESTATE_MANAGER, ROLES.SUPERVISOR]);
+/** Accounts managed on the Management Users page. */
+export const MANAGED_ROLES = CONSOLE_ROLES;
+export const isConsoleRole = (role) => CONSOLE_ROLES.includes(role);
+
 export const ROLE_META = Object.freeze({
-  student: { label: 'Student', portal: 'Student Portal', home: '/student' },
-  admin: { label: 'Administrator', portal: 'Admin Portal', home: '/admin' },
-  staff: { label: 'Maintenance Staff', portal: 'Maintenance Portal', home: '/staff' },
+  admin: { label: 'Hostel Coordinator (Admin)', short: 'Admin', portal: 'Admin Portal', home: '/admin' },
+  warden: { label: 'Hostel Warden', short: 'Warden', portal: 'Warden Portal', home: '/warden' },
+  estate_manager: { label: 'Estate Manager', short: 'Estate Manager', portal: 'Estate Portal', home: '/estate' },
+  supervisor: { label: 'Supervisor', short: 'Supervisor', portal: 'Supervisor Portal', home: '/supervisor' },
+  staff: { label: 'Maintenance Staff', short: 'Staff', portal: 'Maintenance Portal', home: '/staff' },
+  student: { label: 'Student', short: 'Student', portal: 'Student Portal', home: '/student' },
 });
+
+/** The URL segment of a role's portal: "admin", "warden", "estate", "supervisor"… */
+export const portalOf = (role) => ROLE_META[role]?.home.slice(1) ?? role;
+
+/** API base for the complaint console: admins keep /admin, other managers use the shared /manage API. */
+export const consoleApiBase = (role) => (role === ROLES.ADMIN ? '/admin' : '/manage');
 
 export const STAFF_AVAILABILITY = Object.freeze({
   available: { label: 'Available', tone: 'green' },

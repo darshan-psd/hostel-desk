@@ -11,6 +11,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { adminApi } from '@/api/admin.api.js';
+import { consoleApi } from '@/api/console.api.js';
 import BarList from '@/components/charts/BarList.jsx';
 import TrendChart from '@/components/charts/TrendChart.jsx';
 import WorkloadChart from '@/components/charts/WorkloadChart.jsx';
@@ -46,6 +47,10 @@ export default function AdminDashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { data, loading, error, reload } = useAsync((signal) => adminApi.dashboard({ signal }), []);
+  // Workflow extras (escalations, failed emails, lifecycle) from the shared console dashboard.
+  const extra = useAsync((signal) => consoleApi('admin').dashboard({ signal }), []);
+  const attention = extra.data?.attention;
+  const extraCards = extra.data?.cards;
   const cards = data?.cards;
   const charts = data?.charts;
   const go = (query) => navigate(`/admin/complaints?${new URLSearchParams(query)}`);
@@ -55,7 +60,7 @@ export default function AdminDashboard() {
     { label: 'Submitted / Pending', value: cards?.pending, icon: Clock, tone: 'blue', to: '/admin/complaints?group=awaitingAssignment', hint: 'Waiting for review or assignment' },
     { label: 'Assigned', value: cards?.assigned, icon: UserCheck, tone: 'violet', to: '/admin/complaints?group=assigned' },
     { label: 'In progress', value: cards?.inProgress, icon: Hammer, tone: 'amber', to: '/admin/complaints?status=in_progress' },
-    { label: 'Completed', value: cards?.completed, icon: ClipboardCheck, tone: 'teal', to: '/admin/complaints?group=awaitingReview', hint: 'Awaiting your review' },
+    { label: 'Pending verification', value: cards?.completed, icon: ClipboardCheck, tone: 'teal', to: '/admin/complaints?group=awaitingReview', hint: 'Supervisor checking the work' },
     { label: 'Resolved', value: cards?.resolved, icon: CircleCheckBig, tone: 'green', to: '/admin/complaints?status=resolved' },
     { label: 'High priority', value: cards?.highPriority, icon: TriangleAlert, tone: 'orange', to: '/admin/complaints?group=open&priority=high', hint: 'Open' },
     { label: 'Emergency', value: cards?.emergency, icon: Siren, tone: 'red', to: '/admin/complaints?group=open&priority=emergency', hint: 'Open', highlight: cards?.emergency > 0 },
@@ -87,6 +92,38 @@ export default function AdminDashboard() {
                 </Button>
               }
             />
+          )}
+
+          {(attention?.failedEmails > 0 || attention?.pendingDeactivations > 0 || attention?.graduationDue > 0 || extraCards?.escalated > 0 || extraCards?.noSupervisor > 0) && (
+            <Card className="mb-6">
+              <CardBody className="flex flex-wrap gap-2">
+                {extraCards?.escalated > 0 && (
+                  <Button size="sm" variant="secondary" to="/admin/complaints?escalated=true">
+                    {extraCards.escalated} escalated
+                  </Button>
+                )}
+                {extraCards?.noSupervisor > 0 && (
+                  <Button size="sm" variant="secondary" to="/admin/complaints?noSupervisor=true&group=open">
+                    {extraCards.noSupervisor} open without a supervisor
+                  </Button>
+                )}
+                {attention?.failedEmails > 0 && (
+                  <Button size="sm" variant="secondary" to="/admin/email-outbox?status=failed">
+                    {attention.failedEmails} failed email(s)
+                  </Button>
+                )}
+                {attention?.pendingDeactivations > 0 && (
+                  <Button size="sm" variant="secondary" to="/admin/deactivation-requests">
+                    {attention.pendingDeactivations} deactivation request(s)
+                  </Button>
+                )}
+                {attention?.graduationDue > 0 && (
+                  <Button size="sm" variant="secondary" to="/admin/students?lifecycle=graduating&accountStatus=active">
+                    {attention.graduationDue} student(s) past expected graduation
+                  </Button>
+                )}
+              </CardBody>
+            </Card>
           )}
 
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">

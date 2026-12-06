@@ -123,3 +123,11 @@ export async function findUsableResetToken(tokenHash, db = pool) {
 export async function markResetTokenUsed(tokenId, db = pool) {
   await db.query('UPDATE password_reset_tokens SET used_at = now() WHERE id = $1', [tokenId]);
 }
+
+/** Security log of sign-in attempts (no passwords, ever). Best-effort: never blocks sign-in. */
+export async function recordLoginAttempt({ userId = null, identifier, success, reason = null, ip, userAgent }, db = pool) {
+  await db.query(
+    `INSERT INTO login_attempts (user_id, identifier, success, reason, ip_address, user_agent) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [userId, String(identifier).slice(0, 254), success, reason, ip ?? null, userAgent?.slice(0, 500) ?? null],
+  );
+}

@@ -4,9 +4,11 @@ import { pool } from '../../config/db.js';
 export async function listActiveCatalogue(db = pool) {
   const { rows } = await db.query(
     `SELECT c.id AS category_id, c.name AS category_name, c.description AS category_description, c.icon,
+            c.requires_state_classification, d.name AS department_name,
             p.id AS problem_id, p.title AS problem_title, p.is_other
        FROM complaint_categories c
        JOIN predefined_problems p ON p.category_id = c.id AND p.is_active AND p.deleted_at IS NULL
+       LEFT JOIN departments d ON d.id = c.department_id
       WHERE c.is_active AND c.deleted_at IS NULL
       ORDER BY c.display_order, c.id, p.is_other, p.display_order, p.id`,
   );
@@ -19,6 +21,8 @@ export async function listActiveCatalogue(db = pool) {
         name: row.category_name,
         description: row.category_description,
         icon: row.icon,
+        requiresStateClassification: row.requires_state_classification,
+        departmentName: row.department_name ?? null,
         problems: [],
       });
     }
@@ -29,7 +33,7 @@ export async function listActiveCatalogue(db = pool) {
 
 export async function findCategory(categoryId, db = pool) {
   const { rows } = await db.query(
-    'SELECT id, name, is_active, deleted_at FROM complaint_categories WHERE id = $1',
+    'SELECT id, name, is_active, deleted_at, department_id, requires_state_classification FROM complaint_categories WHERE id = $1',
     [categoryId],
   );
   return rows[0] ?? null;
@@ -41,6 +45,23 @@ export async function findProblemInCategory(categoryId, problemId, db = pool) {
     `SELECT id, category_id, title, is_other, is_active, deleted_at
        FROM predefined_problems WHERE id = $2 AND category_id = $1`,
     [categoryId, problemId],
+  );
+  return rows[0] ?? null;
+}
+
+/** Active state / regional classifications (TN, AP, KL…) for the complaint form. */
+export async function listActiveStateClassifications(db = pool) {
+  const { rows } = await db.query(
+    `SELECT id, code, name, description FROM state_classifications
+      WHERE is_active AND deleted_at IS NULL ORDER BY display_order, name`,
+  );
+  return rows;
+}
+
+export async function findActiveStateClassification(id, db = pool) {
+  const { rows } = await db.query(
+    'SELECT id, code, name FROM state_classifications WHERE id = $1 AND is_active AND deleted_at IS NULL',
+    [id],
   );
   return rows[0] ?? null;
 }

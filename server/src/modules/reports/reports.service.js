@@ -58,6 +58,7 @@ export async function getReport(filters) {
       emergencyTotal: summary.emergency_total,
       resolved: summary.resolved,
       closed: summary.closed,
+      rejectedCancelled: summary.rejected_cancelled,
       reopened: summary.reopened,
       avgResolutionHours: summary.avg_resolution_hours,
       feedbackCount: feedbackTotal,

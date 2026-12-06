@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { ROLES } from '../constants/roles.js';
+import { CONSOLE_ROLES, ROLES } from '../constants/roles.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { authorize } from '../middleware/authorize.js';
 import authRoutes from '../modules/auth/auth.routes.js';
@@ -8,6 +8,7 @@ import healthRoutes from '../modules/health/health.routes.js';
 import notificationsRoutes from '../modules/notifications/notifications.routes.js';
 import registrationRoutes from '../modules/registration/registration.routes.js';
 import adminRoutes from './admin.routes.js';
+import manageRoutes from './manage.routes.js';
 import staffRoutes from './staff.routes.js';
 import studentRoutes from './student.routes.js';
 
@@ -19,6 +20,7 @@ import studentRoutes from './student.routes.js';
  *   /api/files/*           signed, expiring links to protected files
  *   /api/notifications/*   any signed-in user — their own notifications only
  *   /api/admin/*           admin only           (role enforced here, at the router level)
+ *   /api/manage/*          admin, warden, estate manager, supervisor — scoped to their hostels/departments
  *   /api/student/*         student only
  *   /api/staff/*           maintenance staff only
  */
@@ -37,6 +39,7 @@ router.use('/registration', registrationRoutes);
 router.use('/files', filesRoutes);
 router.use('/notifications', authenticate, authorize(), notificationsRoutes);
 router.use('/admin', authenticate, authorize(ROLES.ADMIN), adminRoutes);
+router.use('/manage', authenticate, authorize(...CONSOLE_ROLES), manageRoutes);
 router.use('/student', authenticate, authorize(ROLES.STUDENT), studentRoutes);
 router.use('/staff', authenticate, authorize(ROLES.STAFF), staffRoutes);
 

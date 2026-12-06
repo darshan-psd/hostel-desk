@@ -1,6 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { Download, Inbox, TimerOff } from 'lucide-react';
-import { adminApi } from '@/api/admin.api.js';
+import { Download, Inbox, Siren, TimerOff } from 'lucide-react';
 import CategoryIcon from '@/components/complaints/CategoryIcon.jsx';
 import PriorityBadge from '@/components/complaints/PriorityBadge.jsx';
 import StatusBadge from '@/components/complaints/StatusBadge.jsx';
@@ -14,6 +13,7 @@ import Pagination from '@/components/ui/Pagination.jsx';
 import SearchBar from '@/components/ui/SearchBar.jsx';
 import { COMPLAINT_STATUS, PRIORITY, PRIORITY_SELECT, STATUS_FILTER_OPTIONS } from '@/constants/complaints.js';
 import { useAsync } from '@/hooks/useAsync.js';
+import { useConsole } from '@/hooks/useConsole.js';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle.js';
 import { useFilters } from '@/hooks/useFilters.js';
 import { downloadCsv } from '@/utils/csv.js';
@@ -21,13 +21,23 @@ import { formatDateTime, formatRelative } from '@/utils/format.js';
 import { toOptions, useLookups } from '../hooks/useLookups.js';
 
 const PAGE_SIZE = 20;
-const KEYS = ['search', 'group', 'status', 'priority', 'categoryId', 'problemId', 'staffId', 'hostelId', 'blockId', 'roomId', 'from', 'to', 'overdue', 'unassigned', 'sort'];
+const KEYS = ['search', 'group', 'status', 'priority', 'categoryId', 'problemId', 'staffId', 'hostelId', 'blockId', 'roomId', 'from', 'to', 'overdue', 'unassigned', 'sort', 'departmentId', 'supervisorId', 'stateClassificationId', 'escalated', 'reopened', 'noSupervisor'];
+const FINISHED = ['resolved', 'verified', 'closed', 'rejected', 'cancelled'];
+
+const DESCRIPTIONS = {
+  admin: 'Search, filter and manage every complaint across all hostels.',
+  warden: 'Complaints from the hostels and blocks you look after.',
+  estate_manager: 'Complaints in the departments you oversee.',
+  supervisor: 'Complaints routed to you for assignment and verification.',
+};
 
 const SORT_OPTIONS = [
   { value: 'priority', label: 'Most urgent first' },
   { value: 'oldest', label: 'Oldest first' },
   { value: 'due', label: 'Due soonest' },
   { value: 'updated', label: 'Recently updated' },
+  { value: 'activity', label: 'Latest activity' },
+  { value: 'escalation', label: 'Most escalated' },
 ];
 
 const columns = [
@@ -47,6 +57,16 @@ const columns = [
             {row.isOverdue && (
               <Badge tone="red" size="sm">
                 <TimerOff className="size-3" aria-hidden="true" /> Overdue
+              </Badge>
+            )}
+            {row.escalationLevel > 0 && (
+              <Badge tone="orange" size="sm">
+                <Siren className="size-3" aria-hidden="true" /> L{row.escalationLevel}
+              </Badge>
+            )}
+            {row.reopenCount > 0 && (
+              <Badge tone="rose" size="sm">
+                Reopened ×{row.reopenCount}
               </Badge>
             )}
           </p>
@@ -75,6 +95,17 @@ const columns = [
   },
   { key: 'priority', header: 'Priority', render: (row) => <PriorityBadge priority={row.priority} /> },
   { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.status} /> },
+  {
+    key: 'department',
+    header: 'Department',
+    hideOnMobile: true,
+    render: (row) => (
+      <div className="min-w-0 text-sm">
+        <p className="truncate text-slate-800">{row.department?.name ?? <span className="text-slate-400">—</span>}</p>
+        <p className="truncate text-xs text-slate-500">{row.supervisor?.fullName ?? 'No supervisor'}</p>
+      </div>
+    ),
+  },
   { key: 'staff', header: 'Staff', render: (row) => row.staff?.fullName ?? <span className="text-slate-400">Unassigned</span> },
   {
     key: 'createdAt',
@@ -91,11 +122,12 @@ const columns = [
 export default function AdminComplaintsPage() {
   useDocumentTitle('Complaints');
   const navigate = useNavigate();
+  const { api, base, role } = useConsole();
   const { filters, page, update, setPage, clear, activeCount, queryKey } = useFilters(KEYS);
   const lookups = useLookups();
   const { data, loading, error, reload } = useAsync(
-    (signal) => adminApi.complaints.list({ ...filters, page, pageSize: PAGE_SIZE }, { signal }),
-    [queryKey],
+    (signal) => api.complaints.list({ ...filters, page, pageSize: PAGE_SIZE }, { signal }),
+    [queryKey, role],
   );
 
   const categories = lookups.data?.categories ?? [];
@@ -108,7 +140,7 @@ export default function AdminComplaintsPage() {
     // Fetch every matching page (up to 5,000 rows) so the export isn't silently truncated.
     const rows = [];
     for (let next = 1; next <= 50; next += 1) {
-      const result = await adminApi.complaints.list({ ...filters, page: next, pageSize: 100 });
+      const result = await api.complaints.list({ ...filters, page: next, pageSize: 100 });
       rows.push(...result.items);
       if (next >= result.meta.totalPages) break;
     }
@@ -119,6 +151,8 @@ export default function AdminComplaintsPage() {
         { header: 'Ticket', value: (row) => row.ticketId },
         { header: 'Problem', value: (row) => row.title },
         { header: 'Category', value: (row) => row.categoryName },
+        { header: 'Department', value: (row) => row.department?.name ?? '' },
+        { header: 'Supervisor', value: (row) => row.supervisor?.fullName ?? '' },
         { header: 'Priority', value: (row) => PRIORITY[row.priority]?.label },
         { header: 'Status', value: (row) => COMPLAINT_STATUS[row.status]?.label },
         { header: 'Student', value: (row) => row.student.fullName },
@@ -129,6 +163,8 @@ export default function AdminComplaintsPage() {
         { header: 'Staff', value: (row) => row.staff?.fullName ?? '' },
         { header: 'Raised', value: (row) => formatDateTime(row.createdAt) },
         { header: 'Overdue', value: (row) => (row.isOverdue ? 'Yes' : 'No') },
+        { header: 'Reopened', value: (row) => row.reopenCount ?? 0 },
+        { header: 'Escalation level', value: (row) => row.escalationLevel ?? 0 },
       ],
       all.items,
     );
@@ -138,7 +174,7 @@ export default function AdminComplaintsPage() {
     <>
       <PageHeader
         title="Complaints"
-        description="Search, filter and manage every complaint across all hostels."
+        description={DESCRIPTIONS[role] ?? DESCRIPTIONS.admin}
         actions={
           <Button variant="secondary" leftIcon={Download} onClick={exportCsv} disabled={!data?.items.length}>
             Export CSV
@@ -168,7 +204,12 @@ export default function AdminComplaintsPage() {
           <FilterSelect label="Priority" value={filters.priority} onChange={(priority) => update({ priority })} options={PRIORITY_SELECT} />
           <FilterSelect label="Category" value={filters.categoryId} onChange={(categoryId) => update({ categoryId, problemId: '' })} options={toOptions(categories)} />
           <FilterSelect label="Problem" value={filters.problemId} onChange={(problemId) => update({ problemId })} options={toOptions(problems, (p) => p.title)} disabled={!filters.categoryId} />
-          <FilterSelect label="Staff" value={filters.staffId} onChange={(staffId) => update({ staffId, unassigned: '' })} options={toOptions(lookups.data?.staff, (s) => s.fullName)} />
+          <FilterSelect label="Staff" allLabel="All staff" value={filters.staffId} onChange={(staffId) => update({ staffId, unassigned: '' })} options={toOptions(lookups.data?.staff, (s) => s.fullName)} />
+          <FilterSelect label="Department" value={filters.departmentId} onChange={(departmentId) => update({ departmentId })} options={toOptions(lookups.data?.departments)} />
+          {role !== 'supervisor' && (
+            <FilterSelect label="Supervisor" value={filters.supervisorId} onChange={(supervisorId) => update({ supervisorId, noSupervisor: '' })} options={toOptions(lookups.data?.supervisors, (s) => s.fullName)} />
+          )}
+          <FilterSelect label="Food section" value={filters.stateClassificationId} onChange={(stateClassificationId) => update({ stateClassificationId })} options={toOptions(lookups.data?.stateClassifications)} />
           <FilterSelect label="Hostel" value={filters.hostelId} onChange={(hostelId) => update({ hostelId, blockId: '', roomId: '' })} options={toOptions(hostels)} />
           <FilterSelect label="Block" value={filters.blockId} onChange={(blockId) => update({ blockId, roomId: '' })} options={toOptions(blocks)} disabled={!filters.hostelId} />
           <DateInput label="From" value={filters.from} onChange={(from) => update({ from })} />
@@ -180,6 +221,14 @@ export default function AdminComplaintsPage() {
           <label className="flex h-10 items-center gap-2 text-sm text-slate-600">
             <input type="checkbox" className="size-4 rounded border-slate-300 accent-brand-600" checked={filters.unassigned === 'true'} onChange={(event) => update({ unassigned: event.target.checked ? 'true' : '', staffId: '' })} />
             Unassigned
+          </label>
+          <label className="flex h-10 items-center gap-2 text-sm text-slate-600">
+            <input type="checkbox" className="size-4 rounded border-slate-300 accent-brand-600" checked={filters.escalated === 'true'} onChange={(event) => update({ escalated: event.target.checked ? 'true' : '' })} />
+            Escalated
+          </label>
+          <label className="flex h-10 items-center gap-2 text-sm text-slate-600">
+            <input type="checkbox" className="size-4 rounded border-slate-300 accent-brand-600" checked={filters.reopened === 'true'} onChange={(event) => update({ reopened: event.target.checked ? 'true' : '' })} />
+            Reopened
           </label>
           <FilterSelect label="Sort" allLabel="Newest first" value={filters.sort} onChange={(sort) => update({ sort })} options={SORT_OPTIONS} />
         </FilterBar>
@@ -203,8 +252,8 @@ export default function AdminComplaintsPage() {
           loading={loading}
           error={error}
           onRetry={reload}
-          onRowClick={(row) => navigate(`/admin/complaints/${row.id}`)}
-          rowClassName={(row) => (row.priority === 'emergency' && !['resolved', 'rejected', 'cancelled'].includes(row.status) ? 'bg-red-50/60 hover:bg-red-50' : '')}
+          onRowClick={(row) => navigate(`${base}/complaints/${row.id}`)}
+          rowClassName={(row) => (row.priority === 'emergency' && !FINISHED.includes(row.status) ? 'bg-red-50/60 hover:bg-red-50' : '')}
           caption="Complaints"
           empty={{ icon: Inbox, title: activeCount ? 'No complaints match these filters' : 'No complaints yet', description: activeCount ? 'Try changing or clearing the filters.' : undefined }}
         />

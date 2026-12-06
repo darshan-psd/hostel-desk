@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { UserCheck } from 'lucide-react';
-import { adminApi } from '@/api/admin.api.js';
+import { useConsole } from '@/hooks/useConsole.js';
 import Alert from '@/components/ui/Alert.jsx';
 import Badge from '@/components/ui/Badge.jsx';
 import Button from '@/components/ui/Button.jsx';
@@ -13,6 +13,7 @@ import { getErrorMessage, getFieldErrors } from '@/utils/errors.js';
 
 /** Pick a staff member (matching category first) and assign / reassign. */
 export default function AssignDialog({ open, onClose, complaint, staff = [], onAssigned }) {
+  const { api } = useConsole();
   const [selected, setSelected] = useState(null);
   const [note, setNote] = useState('');
   const [showAll, setShowAll] = useState(false);
@@ -20,16 +21,23 @@ export default function AssignDialog({ open, onClose, complaint, staff = [], onA
   const [saving, setSaving] = useState(false);
   const currentId = complaint.assignment?.staff.id;
 
+  const departmentId = complaint.department?.id;
+  const matches = useMemo(
+    () => (member) => (departmentId ? member.department?.id === departmentId : false) || member.category?.id === complaint.category.id,
+    [departmentId, complaint.category.id],
+  );
+  const groupName = complaint.department?.name ?? complaint.category.name;
+
   const candidates = useMemo(() => {
     const sorted = [...staff].sort((a, b) => {
-      const aMatch = a.category?.id === complaint.category.id ? 0 : 1;
-      const bMatch = b.category?.id === complaint.category.id ? 0 : 1;
+      const aMatch = matches(a) ? 0 : 1;
+      const bMatch = matches(b) ? 0 : 1;
       const aAway = ['on_leave', 'off_duty'].includes(a.availability) ? 1 : 0;
       const bAway = ['on_leave', 'off_duty'].includes(b.availability) ? 1 : 0;
       return aMatch - bMatch || aAway - bAway || a.openAssignments - b.openAssignments || a.fullName.localeCompare(b.fullName);
     });
-    return showAll ? sorted : sorted.filter((member) => member.category?.id === complaint.category.id || !member.category);
-  }, [staff, complaint.category.id, showAll]);
+    return showAll ? sorted : sorted.filter((member) => matches(member) || (!member.category && !member.department));
+  }, [staff, matches, showAll]);
 
   const submit = async () => {
     if (!selected) {
@@ -39,7 +47,7 @@ export default function AssignDialog({ open, onClose, complaint, staff = [], onA
     setSaving(true);
     setError('');
     try {
-      const updated = await adminApi.complaints.assign(complaint.id, { staffId: selected, note: note.trim() || null });
+      const updated = await api.complaints.assign(complaint.id, { staffId: selected, note: note.trim() || null });
       onAssigned(updated);
     } catch (err) {
       setError(getFieldErrors(err).staffId ?? getErrorMessage(err));
@@ -54,7 +62,7 @@ export default function AssignDialog({ open, onClose, complaint, staff = [], onA
       onClose={saving ? () => {} : onClose}
       size="lg"
       title={currentId ? 'Reassign complaint' : 'Assign maintenance staff'}
-      description={`${complaint.ticketId} · ${complaint.category.name}. Staff in this category are listed first; the least busy at the top.`}
+      description={`${complaint.ticketId} · ${groupName}. Staff in this department are listed first; the least busy at the top.`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={saving}>
@@ -69,7 +77,7 @@ export default function AssignDialog({ open, onClose, complaint, staff = [], onA
       <div className="space-y-4 pb-2">
         {error && <Alert tone="error">{error}</Alert>}
         <div role="radiogroup" aria-label="Staff member" className="max-h-72 space-y-2 overflow-y-auto pr-1">
-          {candidates.length === 0 && <p className="text-sm text-slate-500">No staff in this category. Show all staff instead.</p>}
+          {candidates.length === 0 && <p className="text-sm text-slate-500">No staff in this department. Show all staff instead.</p>}
           {candidates.map((member) => {
             const availability = STAFF_AVAILABILITY[member.availability];
             const isCurrent = member.id === currentId;
@@ -88,7 +96,8 @@ export default function AssignDialog({ open, onClose, complaint, staff = [], onA
                     {isCurrent && <Badge tone="brand" size="sm">Current</Badge>}
                   </p>
                   <p className="text-xs text-slate-500">
-                    {member.staffCode} · {member.category?.name ?? 'General'} · {member.hostel?.name ?? 'All hostels'}
+                    {member.staffCode} · {member.department?.name ?? member.category?.name ?? 'General'}
+                    {member.specialization ? ` · ${member.specialization}` : ''} · {member.hostel?.name ?? 'All hostels'}
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-1">
@@ -102,7 +111,7 @@ export default function AssignDialog({ open, onClose, complaint, staff = [], onA
           })}
         </div>
         <button type="button" onClick={() => setShowAll((value) => !value)} className="text-sm font-semibold text-brand-700">
-          {showAll ? `Show only ${complaint.category.name} staff` : 'Show all staff'}
+          {showAll ? `Show only ${groupName} staff` : 'Show all staff'}
         </button>
         <FormField label="Note for the staff member (optional)" htmlFor="assign-note">
           <Textarea id="assign-note" rows={2} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} placeholder="e.g. Student available after 4 pm." />

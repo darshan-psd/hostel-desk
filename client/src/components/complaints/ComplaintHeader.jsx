@@ -1,4 +1,4 @@
-import { CalendarDays, Clock, MapPin, TimerOff } from 'lucide-react';
+import { CalendarDays, Clock, MapPin, Siren, TimerOff } from 'lucide-react';
 import Badge from '@/components/ui/Badge.jsx';
 import CopyButton from '@/components/ui/CopyButton.jsx';
 import { formatDateTime, formatRelative } from '@/utils/format.js';
@@ -30,6 +30,11 @@ export default function ComplaintHeader({ complaint, actions }) {
               </Badge>
             )}
             {complaint.reopenCount > 0 && <Badge tone="rose">Reopened ×{complaint.reopenCount}</Badge>}
+            {complaint.escalationLevel > 0 && (
+              <Badge tone="orange">
+                <Siren className="size-3" aria-hidden="true" /> Escalated · level {complaint.escalationLevel}
+              </Badge>
+            )}
           </div>
           <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500">
             <span className="flex items-center gap-1.5">
@@ -40,7 +45,7 @@ export default function ComplaintHeader({ complaint, actions }) {
               <CalendarDays className="size-4" aria-hidden="true" />
               Raised {formatRelative(complaint.createdAt)}
             </span>
-            {complaint.dueAt && !['resolved', 'rejected', 'cancelled'].includes(complaint.status) && (
+            {complaint.dueAt && !['resolved', 'verified', 'closed', 'rejected', 'cancelled'].includes(complaint.status) && (
               <span className="flex items-center gap-1.5" title={formatDateTime(complaint.dueAt)}>
                 <Clock className="size-4" aria-hidden="true" />
                 Target {formatRelative(complaint.dueAt)}

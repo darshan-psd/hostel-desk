@@ -1,5 +1,6 @@
 import { Building2, DoorOpen, IdCard, Lightbulb, UserRound } from 'lucide-react';
 import { studentApi } from '@/api/student.api.js';
+import Alert from '@/components/ui/Alert.jsx';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card.jsx';
 import DescriptionList from '@/components/ui/DescriptionList.jsx';
 import EmptyState from '@/components/ui/EmptyState.jsx';
@@ -59,6 +60,13 @@ export default function RaiseComplaintPage() {
         title="Raise a complaint"
         description="Tell us what needs fixing. Your room and contact details are added automatically."
       />
+
+      {options.data?.restriction?.restricted && (
+        <Alert tone="warning" title="New complaints are restricted for your account" className="mb-6">
+          {options.data.restriction.reason && <>{options.data.restriction.reason} </>}
+          Only emergencies can be reported now: choose Emergency priority, or contact the hostel office directly.
+        </Alert>
+      )}
 
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">

@@ -11,8 +11,10 @@ export async function listCatalogue() {
   const [categories, problems] = await Promise.all([
     pool.query(
       `SELECT c.id, c.name, c.description, c.icon, c.display_order, c.is_active, c.created_at,
+              c.department_id, d.name AS department_name, c.requires_state_classification,
               (SELECT count(*) FROM complaints x WHERE x.category_id = c.id) AS complaint_count
          FROM complaint_categories c
+         LEFT JOIN departments d ON d.id = c.department_id
         WHERE c.deleted_at IS NULL
         ORDER BY c.display_order, c.id`,
     ),
@@ -32,6 +34,8 @@ export async function listCatalogue() {
     displayOrder: row.display_order,
     isActive: row.is_active,
     complaintCount: row.complaint_count,
+    department: row.department_id ? { id: row.department_id, name: row.department_name } : null,
+    requiresStateClassification: row.requires_state_classification,
     problems: problems.rows
       .filter((problem) => problem.category_id === row.id)
       .map((problem) => ({
@@ -63,19 +67,33 @@ async function requireProblem(id, db = pool) {
   return rows[0];
 }
 
-const categoryView = (row) => ({ name: row.name, description: row.description, icon: row.icon, isActive: row.is_active });
+const categoryView = (row) => ({
+  name: row.name,
+  description: row.description,
+  icon: row.icon,
+  isActive: row.is_active,
+  departmentId: row.department_id ?? null,
+  requiresStateClassification: row.requires_state_classification ?? false,
+});
+
+async function assertDepartment(departmentId, db) {
+  if (!departmentId) return;
+  const { rowCount } = await db.query('SELECT 1 FROM departments WHERE id = $1 AND deleted_at IS NULL', [departmentId]);
+  if (!rowCount) throw ApiError.validation('Choose a department.', { departmentId: 'Choose an existing department' });
+}
 const problemView = (row) => ({ title: row.title, description: row.description, isOther: row.is_other, isActive: row.is_active });
 
 // ─── Categories ─────────────────────────────────────────────────────────────
 
 export async function createCategory(actor, input) {
   return withTransaction(async (db) => {
+    await assertDepartment(input.departmentId, db);
     try {
       const { rows } = await db.query(
-        `INSERT INTO complaint_categories (name, description, icon, is_active, display_order)
-         VALUES ($1, $2, $3, $4, COALESCE((SELECT max(display_order) FROM complaint_categories WHERE deleted_at IS NULL), 0) + 10)
+        `INSERT INTO complaint_categories (name, description, icon, is_active, display_order, department_id, requires_state_classification)
+         VALUES ($1, $2, $3, $4, COALESCE((SELECT max(display_order) FROM complaint_categories WHERE deleted_at IS NULL), 0) + 10, $5, $6)
          RETURNING *`,
-        [input.name, input.description, input.icon, input.isActive],
+        [input.name, input.description, input.icon, input.isActive, input.departmentId ?? null, input.requiresStateClassification ?? false],
       );
       const category = rows[0];
       // Every category offers a free-text fallback.
@@ -100,13 +118,23 @@ export async function createCategory(actor, input) {
 export async function updateCategory(actor, id, input) {
   await withTransaction(async (db) => {
     const before = await requireCategory(id, db);
+    await assertDepartment(input.departmentId, db);
     let after;
     try {
       const { rows } = await db.query(
         `UPDATE complaint_categories
-            SET name = COALESCE($2, name), description = $3, icon = COALESCE($4, icon), is_active = COALESCE($5, is_active)
+            SET name = COALESCE($2, name), description = $3, icon = COALESCE($4, icon), is_active = COALESCE($5, is_active),
+                department_id = $6, requires_state_classification = COALESCE($7, requires_state_classification)
           WHERE id = $1 RETURNING *`,
-        [id, input.name ?? null, input.description === undefined ? before.description : input.description, input.icon ?? null, input.isActive ?? null],
+        [
+          id,
+          input.name ?? null,
+          input.description === undefined ? before.description : input.description,
+          input.icon ?? null,
+          input.isActive ?? null,
+          input.departmentId === undefined ? before.department_id : input.departmentId,
+          input.requiresStateClassification ?? null,
+        ],
       );
       after = rows[0];
     } catch (err) {

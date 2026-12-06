@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { COMPLAINT_STATUSES, FILTER_GROUPS, PRIORITIES, REMARK_VISIBILITY } from '../../constants/complaints.js';
+import { COMPLAINT_STATUSES, FILTER_GROUPS, PRIORITIES, REMARK_VISIBILITY, TICKET_PATTERN } from '../../constants/complaints.js';
 import {
   booleanString,
   csvEnum,
@@ -26,6 +26,10 @@ export const createComplaintSchema = z.object({
   customProblem: optionalMultipartText(200, 'Keep this under 200 characters'),
   description: optionalMultipartText(2000, 'Keep the description under 2000 characters'),
   priority: z.enum(PRIORITIES, { error: 'Choose a priority' }),
+  stateClassificationId: z
+    .union([z.coerce.number().int().positive(), z.literal('')])
+    .optional()
+    .transform((value) => (value ? value : null)),
 });
 
 export const complaintParamsSchema = z.object({
@@ -48,6 +52,14 @@ export const listComplaintsSchema = z.object({
   to: dateString,
   overdue: booleanString,
   unassigned: booleanString,
+  departmentId: optionalId,
+  supervisorId: optionalId,
+  stateClassificationId: optionalId,
+  escalated: booleanString,
+  reopened: booleanString,
+  noSupervisor: booleanString,
+  maintenanceOnly: booleanString,
+  departmentKind: csvEnum(['maintenance', 'food', 'laundry', 'housekeeping', 'it', 'security', 'general']),
   sort: z.enum(LIST_SORTS).optional(),
 });
 
@@ -59,10 +71,26 @@ export const trackSchema = z.object({
   ticket: z
     .string({ error: 'Enter a ticket ID' })
     .trim()
-    .regex(/^HMD-\d{4}-\d{5,}$/i, 'Enter a ticket ID like HMD-2026-00125'),
+    .regex(TICKET_PATTERN, 'Enter a complaint token like HHD-2026-000001'),
 });
 
 export const noteSchema = z.object({ note: optionalText(1000) });
+export const confirmSchema = z.object({ comments: optionalText(1000) });
+export const forwardSchema = z
+  .object({
+    departmentId: optionalId,
+    supervisorId: optionalId,
+    note: optionalText(1000),
+  })
+  .refine((value) => value.departmentId || value.supervisorId, { message: 'Choose a department or a supervisor', path: ['departmentId'] });
+/** Multipart-friendly reason (reopen may carry photos). */
+export const reopenSchema = z.object({
+  reason: z
+    .string({ error: 'Enter a reason' })
+    .trim()
+    .min(5, 'Reason must be at least 5 characters')
+    .max(1000, 'Keep the reason under 1000 characters'),
+});
 export const reasonSchema = z.object({ reason: requiredText('a reason', 5, 1000) });
 export const reworkSchema = z.object({ note: requiredText('what needs to be redone', 5, 1000) });
 

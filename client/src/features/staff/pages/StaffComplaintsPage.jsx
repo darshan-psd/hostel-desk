@@ -21,7 +21,7 @@ const VIEWS = {
   },
   in_progress: {
     title: 'In progress',
-    description: "Work you've started. Mark it completed when done; the hostel office will review it.",
+    description: "Work you've started. Mark it completed when done; your supervisor will verify it.",
     icon: Hammer,
     empty: 'No work in progress',
   },

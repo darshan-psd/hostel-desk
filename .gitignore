@@ -13,3 +13,6 @@ coverage/
 server/storage/uploads/*
 !server/storage/uploads/.gitkeep
 server/storage/test-uploads/
+
+# Local database backups
+backups/

@@ -27,11 +27,28 @@ export const HOSTELS = [
 export const FLOOR_LABELS = ['Ground Floor', 'First Floor', 'Second Floor', 'Third Floor', 'Fourth Floor'];
 
 export const STAFF = [
-  { code: 'STF-E01', fullName: 'Ravi Kumar', email: 'ravi.kumar@example.com', mobile: '9876501001', category: 'Electrical', department: 'Electrical Maintenance', hostel: 'ABH' },
-  { code: 'STF-P01', fullName: 'Suresh Babu', email: 'suresh.babu@example.com', mobile: '9876501002', category: 'Plumbing', department: 'Plumbing & Water Supply', hostel: 'ABH' },
-  { code: 'STF-N01', fullName: 'Arjun Mehta', email: 'arjun.mehta@example.com', mobile: '9876501003', category: 'Wi-Fi / Internet', department: 'IT Services' },
-  { code: 'STF-F01', fullName: 'Joseph Thomas', email: 'joseph.thomas@example.com', mobile: '9876501004', category: 'Furniture', department: 'Carpentry' },
-  { code: 'STF-C01', fullName: 'Meena Kumari', email: 'meena.kumari@example.com', mobile: '9876501005', category: 'Cleaning', department: 'Housekeeping', hostel: 'NGH', block: 'A' },
+  { code: 'STF-E01', fullName: 'Ravi Kumar', email: 'ravi.kumar@example.com', mobile: '9876501001', category: 'Electrical', departmentCode: 'ELEC', specialization: 'Electrician', department: 'Electrical Maintenance', hostel: 'ABH' },
+  { code: 'STF-P01', fullName: 'Suresh Babu', email: 'suresh.babu@example.com', mobile: '9876501002', category: 'Plumbing', departmentCode: 'PLMB', specialization: 'Plumber', department: 'Plumbing & Water Supply', hostel: 'ABH' },
+  { code: 'STF-N01', fullName: 'Arjun Mehta', email: 'arjun.mehta@example.com', mobile: '9876501003', category: 'Wi-Fi / Internet', departmentCode: 'IT', specialization: 'Network Technician', department: 'IT Services' },
+  { code: 'STF-F01', fullName: 'Joseph Thomas', email: 'joseph.thomas@example.com', mobile: '9876501004', category: 'Furniture', departmentCode: 'CIVIL', specialization: 'Carpenter', department: 'Carpentry' },
+  { code: 'STF-C01', fullName: 'Meena Kumari', email: 'meena.kumari@example.com', mobile: '9876501005', category: 'Cleaning', departmentCode: 'HSKP', specialization: 'Housekeeping', department: 'Housekeeping', hostel: 'NGH', block: 'A' },
+  { code: 'STF-K01', fullName: 'Lakshmanan Pillai', email: 'lakshmanan.pillai@example.com', mobile: '9876501006', category: 'Food', departmentCode: 'FOOD', specialization: 'Mess Supervisor', department: 'Food Services' },
+  { code: 'STF-L01', fullName: 'Govind Rao', email: 'govind.rao@example.com', mobile: '9876501007', category: 'Laundry', departmentCode: 'LNDRY', specialization: 'Laundry', department: 'Laundry Services' },
+  { code: 'STF-S01', fullName: 'Prakash Yadav', email: 'prakash.yadav@example.com', mobile: '9876501008', category: 'Safety & Security', departmentCode: 'SEC', specialization: 'Security', department: 'Security' },
+];
+
+/**
+ * Management accounts for the six-role model. Wardens are scoped to hostels;
+ * the estate manager has no department scope (sees every department);
+ * supervisors cover departments and become each department's default.
+ */
+export const MANAGEMENT = [
+  { code: 'WRD-ABH', role: 'warden', fullName: 'K. Raghavan', email: 'warden.abh@example.com', mobile: '9876500001', designation: 'Warden, Aravali Boys Hostel', hostels: ['ABH'] },
+  { code: 'WRD-NGH', role: 'warden', fullName: 'S. Lakshmi', email: 'warden.ngh@example.com', mobile: '9876500002', designation: 'Warden, Nilgiri Girls Hostel', hostels: ['NGH'] },
+  { code: 'EST-01', role: 'estate_manager', fullName: 'R. Venkatesh', email: 'estate.manager@example.com', mobile: '9876500003', designation: 'Estate Manager' },
+  { code: 'SUP-MNT', role: 'supervisor', fullName: 'P. Senthil', email: 'supervisor.maintenance@example.com', mobile: '9876500004', designation: 'Maintenance Supervisor', departments: ['ELEC', 'PLMB', 'CIVIL', 'HSKP', 'IT'], defaultFor: ['ELEC', 'PLMB', 'CIVIL', 'HSKP', 'IT'] },
+  { code: 'SUP-FOOD', role: 'supervisor', fullName: 'A. Nirmala', email: 'supervisor.food@example.com', mobile: '9876500005', designation: 'Mess Supervisor', departments: ['FOOD'], defaultFor: ['FOOD'] },
+  { code: 'SUP-SVC', role: 'supervisor', fullName: 'M. Joseph', email: 'supervisor.services@example.com', mobile: '9876500006', designation: 'Services Supervisor', departments: ['LNDRY', 'SEC', 'GEN'], defaultFor: ['LNDRY', 'SEC', 'GEN'] },
 ];
 
 /** The college roster used for identity verification during QR registration. */
@@ -47,4 +64,23 @@ export const STUDENT_REGISTRY = [
 ];
 
 /** A registered student so the Student Portal can be explored before QR registration exists. */
-export const DEMO_STUDENT = { registerNumber: '22CSE1001', hostel: 'NGH', block: 'A', room: '101' };
+export const DEMO_STUDENT = {
+  registerNumber: '22CSE1001',
+  hostel: 'NGH',
+  block: 'A',
+  room: '101',
+  course: 'B.E. Computer Science and Engineering',
+  admissionYear: 2023,
+  expectedGraduationDate: '2027-05-31',
+};
+
+/** A second registered student, close to graduation, for the lifecycle screens. */
+export const DEMO_STUDENT_GRADUATING = {
+  registerNumber: '21ITE1007',
+  hostel: 'ABH',
+  block: 'A',
+  room: '101',
+  course: 'B.Tech Information Technology',
+  admissionYear: 2022,
+  expectedGraduationDate: '2026-12-31',
+};

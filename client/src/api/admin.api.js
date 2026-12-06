@@ -78,7 +78,70 @@ export const adminApi = {
     get: (id, options) => get(`/admin/students/${id}`, options),
     transfer: (id, { roomId, notes }) => post(`/admin/students/${id}/transfer`, { roomId, notes }),
     vacate: (id, notes) => post(`/admin/students/${id}/vacate`, { notes }),
+    deactivate: (id, body) => post(`/admin/students/${id}/deactivate`, body),
+    reactivate: (id, body) => post(`/admin/students/${id}/reactivate`, body),
+    setStatus: (id, body) => post(`/admin/students/${id}/status`, body),
+    updateAcademic: (id, body) => patch(`/admin/students/${id}/academic`, body),
+    bulkPreview: (filters) => post('/admin/students/bulk-deactivation/preview', filters),
+    bulkDeactivate: (body) => post('/admin/students/bulk-deactivation', { ...body, confirm: true }),
   },
+
+  deactivationRequests: {
+    list: (params, options) => list('/admin/deactivation-requests', params, options),
+    decide: (id, { decision, note }) => post(`/admin/deactivation-requests/${id}/decision`, { decision, note }),
+  },
+
+  users: {
+    list: (params, options) => list('/admin/users', params, options),
+    get: (id, options) => get(`/admin/users/${id}`, options),
+    create: (body) => post('/admin/users', body),
+    update: (id, body) => patch(`/admin/users/${id}`, body),
+    setStatus: (id, isActive) => post(`/admin/users/${id}/status`, { isActive }),
+    resetPassword: (id, password) => post(`/admin/users/${id}/reset-password`, password ? { password } : {}),
+  },
+
+  departments: {
+    list: (options) => get('/admin/departments', options),
+    create: (body) => post('/admin/departments', body),
+    update: (id, body) => patch(`/admin/departments/${id}`, body),
+    remove: (id) => del(`/admin/departments/${id}`),
+  },
+
+  stateClassifications: {
+    list: (options) => get('/admin/state-classifications', options),
+    create: (body) => post('/admin/state-classifications', body),
+    update: (id, body) => patch(`/admin/state-classifications/${id}`, body),
+  },
+
+  monthlyReports: {
+    list: (params, options) => list('/admin/monthly-reports', params, options),
+    get: (id, options) => get(`/admin/monthly-reports/${id}`, options),
+    preview: (params, options) => get('/admin/monthly-reports/preview', { ...options, params }),
+    generate: (body) => post('/admin/monthly-reports', body),
+    email: (id) => post(`/admin/monthly-reports/${id}/email`),
+    retryDelivery: (id, deliveryId) => post(`/admin/monthly-reports/${id}/deliveries/${deliveryId}/retry`),
+    /** Downloads through the authenticated client; resolves to { blob, filename }. */
+    download: async (id, format) => {
+      const res = await http.get(`/admin/monthly-reports/${id}/download`, { params: { format }, responseType: 'blob' });
+      const match = /filename="([^"]+)"/.exec(res.headers['content-disposition'] ?? '');
+      return { blob: res.data, filename: match?.[1] ?? `monthly-report-${id}.${format}` };
+    },
+    recipients: {
+      list: (options) => get('/admin/monthly-reports/recipients', options),
+      create: (body) => post('/admin/monthly-reports/recipients', body),
+      update: (id, body) => patch(`/admin/monthly-reports/recipients/${id}`, body),
+      remove: (id) => del(`/admin/monthly-reports/recipients/${id}`),
+    },
+  },
+
+  emailDeliveries: {
+    list: (params, { signal } = {}) =>
+      http.get('/admin/email-deliveries', { params: cleanParams(params), signal }).then((res) => ({ ...res.data.data, meta: res.data.meta })),
+    retry: (id) => post(`/admin/email-deliveries/${id}/retry`),
+    retryFailed: () => post('/admin/email-deliveries/retry-failed'),
+  },
+
+  loginAttempts: (params, options) => list('/admin/login-attempts', params, options),
 
   hostelQrCodes: {
     list: (options) => get('/admin/qr-codes/hostels', options),

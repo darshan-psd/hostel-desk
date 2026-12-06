@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { adminApi } from '@/api/admin.api.js';
+import { useConsole } from '@/hooks/useConsole.js';
 import Button from '@/components/ui/Button.jsx';
 import FormField from '@/components/ui/FormField.jsx';
 import Select from '@/components/ui/Select.jsx';
@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/useToast.js';
 import { getErrorMessage, getFieldErrors } from '@/utils/errors.js';
 
 export default function AdminRemarkForm({ complaintId, onAdded }) {
+  const { api } = useConsole();
   const toast = useToast();
   const [body, setBody] = useState('');
   const [visibility, setVisibility] = useState('all');
@@ -24,7 +25,7 @@ export default function AdminRemarkForm({ complaintId, onAdded }) {
     }
     setSaving(true);
     try {
-      const updated = await adminApi.complaints.remark(complaintId, { body: body.trim(), visibility, isImportant: visibility === 'all' && important });
+      const updated = await api.complaints.remark(complaintId, { body: body.trim(), visibility, isImportant: visibility === 'all' && important });
       setBody('');
       setImportant(false);
       toast.success('Remark added.');

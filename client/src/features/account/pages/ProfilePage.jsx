@@ -70,6 +70,23 @@ function roleDetails(user) {
       ],
     };
   }
+  if (user.management) {
+    const { management } = user;
+    const hostels = management.hostels.map((scope) => (scope.blockName ? `${scope.hostelName} · ${scope.blockName}` : scope.hostelName));
+    const departments = management.departments.map((department) => department.name);
+    const everything = user.role === 'estate_manager' && !hostels.length && !departments.length;
+    return {
+      title: 'Role and responsibilities',
+      description: 'Your scope is set by the hostel coordinator. You see complaints only within it.',
+      icon: BadgeCheck,
+      items: [
+        { label: 'Employee ID', value: management.employeeCode, icon: Hash },
+        { label: 'Designation', value: management.designation, icon: Briefcase },
+        ...(user.role === 'supervisor' ? [] : [{ label: 'Hostels', value: hostels.length ? hostels.join(', ') : everything ? 'All hostels' : 'None assigned yet', icon: Building2 }]),
+        ...(user.role === 'warden' ? [] : [{ label: 'Departments', value: departments.length ? departments.join(', ') : everything ? 'All departments' : 'None assigned yet', icon: Layers }]),
+      ],
+    };
+  }
   if (user.admin) {
     return {
       title: 'Administrator details',

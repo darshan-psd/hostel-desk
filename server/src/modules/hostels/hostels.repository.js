@@ -1,6 +1,7 @@
 import { pool } from '../../config/db.js';
+import { SQL } from '../../constants/complaints.js';
 
-const OPEN = `c.status NOT IN ('resolved', 'rejected', 'cancelled') AND c.deleted_at IS NULL`;
+const OPEN = `${SQL.OPEN('c')} AND c.deleted_at IS NULL`;
 
 export async function listHostels(db = pool) {
   const { rows } = await db.query(

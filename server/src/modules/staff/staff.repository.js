@@ -1,10 +1,11 @@
 import { pool } from '../../config/db.js';
+import { SQL } from '../../constants/complaints.js';
 import { likePattern } from '../../utils/request.js';
 
 /** An active staff account (for assignment). */
 export async function findActiveStaffMember(staffId, db = pool) {
   const { rows } = await db.query(
-    `SELECT u.id, u.full_name, ms.staff_code, ms.availability
+    `SELECT u.id, u.full_name, ms.staff_code, ms.availability, ms.department_id
        FROM users u JOIN maintenance_staff ms ON ms.user_id = u.id
       WHERE u.id = $1 AND u.is_active AND u.deleted_at IS NULL`,
     [staffId],
@@ -63,7 +64,7 @@ export async function staffPerformance(staffId) {
   const { rows } = await pool.query(
     `SELECT round(avg(extract(epoch FROM (c.resolved_at - a.assigned_at)) / 3600)::numeric, 1) AS avg_resolution_hours,
             count(DISTINCT c.id) FILTER (WHERE a.completed_at > now() - interval '30 days') AS completed_last_30_days,
-            count(DISTINCT c.id) FILTER (WHERE c.status = 'resolved') AS resolved_count,
+            count(DISTINCT c.id) FILTER (WHERE c.status IN ${SQL.DONE}) AS resolved_count,
             count(DISTINCT c.id) FILTER (WHERE c.reopen_count > 0) AS reopened_count
        FROM complaint_assignments a
        JOIN complaints c ON c.id = a.complaint_id

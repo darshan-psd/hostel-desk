@@ -10,6 +10,9 @@ export default function ComplaintDetailsCard({ complaint, showStudent = false, s
   const items = [
     { label: 'Category', value: complaint.category.name },
     { label: 'Problem', value: complaint.problem.isOther ? `Other: ${complaint.customProblem}` : complaint.problem.title },
+    ...(complaint.stateClassification ? [{ label: 'State / menu section', value: complaint.stateClassification.name }] : []),
+    ...(complaint.department ? [{ label: 'Handled by', value: complaint.department.name }] : []),
+    ...(complaint.supervisor ? [{ label: 'Supervisor', value: complaint.supervisor.fullName }] : []),
     { label: 'Location', value: `Room ${location.roomNumber}, ${location.floor.label ?? `Floor ${location.floor.number}`}, ${location.block.name}, ${location.hostel.name}` },
     { label: 'Submitted', value: formatDateTime(complaint.createdAt) },
   ];
@@ -35,6 +38,12 @@ export default function ComplaintDetailsCard({ complaint, showStudent = false, s
           <p className="mb-2.5 text-xs font-medium uppercase tracking-wide text-slate-400">Photos from the student</p>
           <PhotoGrid images={complaint.images.complaint} />
         </div>
+        {complaint.resolutionNotes && (
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Resolution notes</p>
+            <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-slate-800">{complaint.resolutionNotes}</p>
+          </div>
+        )}
         {complaint.images.completion.length > 0 && (
           <div>
             <p className="mb-2.5 text-xs font-medium uppercase tracking-wide text-slate-400">Completion photos</p>
