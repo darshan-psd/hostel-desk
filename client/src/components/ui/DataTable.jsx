@@ -1,10 +1,15 @@
 import { cn } from '@/utils/cn.js';
+import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
+import { usePagedRows } from '@/hooks/usePagedRows.js';
 import EmptyState from './EmptyState.jsx';
 import ErrorState from './ErrorState.jsx';
+import Pagination from './Pagination.jsx';
 import Skeleton from './Skeleton.jsx';
 
 /**
  * Responsive table: a real <table> from `md` up, stacked cards on phones.
+ * Pages of `pageSize` (default 20) rows are shown client-side when it is given more
+ * rows than that; server-paginated lists pass one page, so they are not paged twice.
  *
  * @param {{
  *   columns: Array<{ key: string, header: string, render?: (row: any) => import('react').ReactNode,
@@ -12,7 +17,7 @@ import Skeleton from './Skeleton.jsx';
  *   data?: any[], rowKey?: string | ((row: any) => string|number), loading?: boolean,
  *   error?: unknown, onRetry?: () => void, onRowClick?: (row: any) => void,
  *   empty?: { icon?: any, title: string, description?: string, action?: import('react').ReactNode },
- *   skeletonRows?: number, caption?: string
+ *   skeletonRows?: number, caption?: string, pageSize?: number, paginate?: boolean
  * }} props
  */
 export default function DataTable({
@@ -28,7 +33,11 @@ export default function DataTable({
   caption,
   className,
   rowClassName,
+  pageSize = DEFAULT_PAGE_SIZE,
+  paginate = true,
 }) {
+  const paged = usePagedRows(data, pageSize, paginate);
+  const rows = paged.visible;
   const keyOf = (row, index) => (typeof rowKey === 'function' ? rowKey(row) : (row[rowKey] ?? index));
   const cell = (column, row) => (column.render ? column.render(row) : (row[column.key] ?? '—'));
 
@@ -81,7 +90,7 @@ export default function DataTable({
                     ))}
                   </tr>
                 ))
-              : data.map((row, index) => (
+              : rows.map((row, index) => (
                   <tr
                     key={keyOf(row, index)}
                     {...rowProps(row)}
@@ -112,7 +121,7 @@ export default function DataTable({
                 <Skeleton className="h-3.5 w-2/3" />
               </li>
             ))
-          : data.map((row, index) => {
+          : rows.map((row, index) => {
               const primary = columns.find((column) => column.primary) ?? columns[0];
               return (
                 <li
@@ -139,6 +148,9 @@ export default function DataTable({
               );
             })}
       </ul>
+      {paged.active && !loading && (
+        <Pagination className="border-t border-slate-100 px-4 py-3" page={paged.page} pageSize={paged.pageSize} total={paged.total} onPageChange={paged.setPage} />
+      )}
     </div>
   );
 }

@@ -70,3 +70,19 @@ export const sensitiveActionLimiter = limiter({
   code: 'RATE_LIMITED',
   message: 'Too many requests. Please wait a while before trying again.',
 });
+
+/** PDF generation, previews and report emails (CPU / mail heavy). */
+export const reportLimiter = limiter({
+  windowMinutes: 15,
+  limit: 30,
+  code: 'RATE_LIMITED',
+  message: 'Too many report requests. Please wait a few minutes and try again.',
+});
+
+/** Student import uploads, confirmations and exports (CPU heavy, bulk data). */
+export const studentImportLimiter = limiter({
+  windowMinutes: 15,
+  limit: 40,
+  code: 'RATE_LIMITED',
+  message: 'Too many import or export requests. Please wait a few minutes and try again.',
+});

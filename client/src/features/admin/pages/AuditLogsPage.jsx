@@ -16,8 +16,9 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle.js';
 import { useFilters } from '@/hooks/useFilters.js';
 import { cn } from '@/utils/cn.js';
 import { formatDateTime, formatRelative } from '@/utils/format.js';
+import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const humanize = (text) => text.replace(/[._]/g, ' ').replace(/^\w/, (char) => char.toUpperCase());
 
 function ValueTable({ previous, next }) {

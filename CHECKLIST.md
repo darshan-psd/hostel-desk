@@ -2,7 +2,7 @@
 
 For the "Complete System Upgrade" brief. `[x]` means built **and** verified as stated. `[~]` means built but only partly verified; the gap is noted. `[ ]` means not done.
 
-Server tests: `cd server && npm test` (node:test + supertest against a `_test` database). Last run on 2026-12-06 (after the second browser pass): **114 tests, 114 passing**. Client: `npm run build` and `npm run lint` in `client/` both pass.
+Server tests: `cd server && npm test` (node:test + supertest against a `_test` database). Last run on 2026-12-06 (after the Reports & Analytics module): **140 tests, 140 passing**. Client: `npm run build` and `npm run lint` in `client/` both pass.
 
 **Browser checks (2026-12-06):** headless Chrome against the built client and a `_test` database. Every page of every portal was opened at 1366 px and 390 px wide with no page errors or failed API calls, and the main flows were clicked through (details in [PROGRESS.md](PROGRESS.md)). Where an item says "page loads", its actions are covered by API tests but were not clicked in the browser.
 
@@ -85,6 +85,42 @@ Server tests: `cd server && npm test` (node:test + supertest against a `_test` d
 - [x] Login attempt log (success and failure reasons, never passwords) with an admin viewer
 - [x] Concurrency: row locks on complaint actions, `SKIP LOCKED` for jobs and outboxes, advisory lock for the scheduler
 - [x] `.env.example` holds placeholders only (real-looking SMTP credentials removed)
+
+## Reports & Analytics module
+- [x] KPIs, previous-period change (null when previous is 0), filters and empty periods (`reports-analytics.test.js`)
+- [x] Complaint report paging, sort, search and CSV export
+- [x] Hostel drill-down (hostel → block → floor → room) and attention thresholds
+- [x] Maintenance, staff and feedback reports; feedback hides student identity
+- [x] RBAC: student and anonymous blocked; staff see only their own row; warden scope; admin-only schedules, settings, sending and logs; other users' reports return 404
+- [x] PDF generation for every report type, including an empty period; file naming
+- [x] Recipient validation (unauthorised addresses rejected) and de-duplication
+- [x] Email subject/body format; failure, retry and backoff; crashed-job recovery
+- [x] Duplicate prevention and missed-run catch-up for scheduled reports; calendar and leap-year rules
+- [x] Report audit log is append-only; retention purge removes expired files
+- [x] Default schedules exist and are disabled
+- [x] Browser: all 8 pages as admin, warden and staff ("My Performance") at 1366 px and 390 px, no error states (2026-12-06). PDF generation and download are covered by API tests
+- [ ] Real SMTP delivery of a scheduled report (needs recipients configured and a schedule enabled by an admin)
+- [ ] Load test with production-sized data
+
+## Student management & bulk import (`student-import.test.js`, 2026-12-06)
+- [x] Mapping: canonical, label and alias matches; fuzzy matches only suggested; sample-value checks; duplicate headers and field conflicts; roll number setting; "E-mail" spellings
+- [x] Normalisation: names, register numbers (precision loss), email, Indian/international phones, academic years, ambiguous dates, graduation year only, placeholders, formulas
+- [x] File intake: type sniffing, macro, password and zip-bomb refusal, size and row limits, RBAC (admin only)
+- [x] Template with reference sheets from the live database
+- [x] Preview writes nothing; strict all-or-nothing import; idempotent confirm; re-import creates no duplicates
+- [x] Duplicates in file, identity conflicts and valid-only mode; hostel → block → room resolution and capacity in file order
+- [x] Corrections keep the original value; exclusion; update mode with approval of sensitive changes; strict_new
+- [x] Concurrent change rolls back a strict import; retry; restart recovery; cancel and expiry; compensating rollback (deactivate, never delete)
+- [x] CSV keeps leading zeros; sheet choice; 5,000 rows imported in about 1 s
+- [x] Manual add/edit with the same rules; directory, summary and warden scope; exports in CSV, XLSX and PDF
+- [x] QR registration of an imported student only into the reserved room; reserved beds count against capacity
+- [x] Student analytics (`/api/reports/students`): real counts, warden scope, no personal data; Student Summary PDF; readable labels
+- [x] Browser (2026-12-06, 1440 px): Students page (admin, warden), roster page, wizard mapping, preview and result steps, import history, Student Analytics
+- [ ] Browser: the Add Student modal and the upload step submitted from the UI (both covered by API tests only)
+- [ ] Load test above 5,000 rows against production-like data
+
+## Pagination (2026-12-06)
+- [x] Every table shows 20 rows per page. Server-paginated lists default to 20; tables that load all rows page client-side (browser: Students, import rows, audit log, rooms, users, import history; the Student Analytics table view goes to page 2 of 30 rows)
 
 ## Authentication regression (existing suite)
 - [x] Valid and invalid login, lockout, deactivated accounts, unauthorized routes, tampered tokens, refresh rotation and replay, logout invalidation, password reset

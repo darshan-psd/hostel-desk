@@ -12,8 +12,9 @@ import { useAsync } from '@/hooks/useAsync.js';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle.js';
 import { useFilters } from '@/hooks/useFilters.js';
 import { toOptions, useLookups } from '../hooks/useLookups.js';
+import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 
 const columns = [
   {

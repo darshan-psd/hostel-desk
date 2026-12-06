@@ -75,7 +75,7 @@ const auditView = (dto) => ({
 });
 
 export async function listUsers(query) {
-  const page = pagination(query, 25);
+  const page = pagination(query, 20);
   const where = [`u.deleted_at IS NULL`, `u.role = ANY($1::text[])`];
   const params = [query.role ? [query.role] : MANAGED_ROLES];
   const add = (value) => {

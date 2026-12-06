@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRightLeft, ClipboardList, DoorOpen, History, LogOut } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, ClipboardList, DoorOpen, History, LogOut, Pencil } from 'lucide-react';
 import { adminApi } from '@/api/admin.api.js';
 import ComplaintCardList from '@/components/complaints/ComplaintCardList.jsx';
 import Avatar from '@/components/ui/Avatar.jsx';
@@ -17,7 +17,9 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle.js';
 import { useToast } from '@/hooks/useToast.js';
 import { formatAcademicYear, formatDate, formatDateTime } from '@/utils/format.js';
 import RoomPickerDialog from '../components/RoomPickerDialog.jsx';
+import StudentFormModal from '../components/StudentFormModal.jsx';
 import StudentLifecycleCard from '../components/StudentLifecycleCard.jsx';
+import { STUDENT_SOURCE } from '../students/studentMeta.js';
 
 const SOURCE_LABEL = { qr_registration: 'QR registration', admin_assignment: 'Assigned by admin', transfer: 'Transfer' };
 
@@ -39,18 +41,30 @@ export default function StudentDetailPage() {
       <Button to={`${base}/students`} variant="ghost" size="sm" leftIcon={ArrowLeft} className="-ml-3 mb-3">
         All students
       </Button>
-      <div className="mb-6 flex items-center gap-4">
+      <div className="mb-6 flex flex-wrap items-center gap-4">
         <Avatar name={current.fullName} size="xl" />
-        <div>
+        <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">{current.fullName}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
             <span className="font-mono">{current.registerNumber}</span>
             {current.verifiedAt && <Badge tone="green">Verified ({current.verificationMethod === 'registry_otp' ? 'roster + email code' : 'by admin'})</Badge>}
             {!current.isActive && <Badge>Inactive</Badge>}
             {current.complaintRestricted && <Badge tone="red">Complaints restricted</Badge>}
+            {STUDENT_SOURCE[current.source] && current.source !== 'qr' && <Badge tone={STUDENT_SOURCE[current.source].tone}>Added via {STUDENT_SOURCE[current.source].label}</Badge>}
           </p>
         </div>
+        {isAdmin && <Button variant="secondary" leftIcon={Pencil} onClick={() => setModal('edit')}>Edit details</Button>}
       </div>
+      {current.complaintStats && (
+        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[['Total complaints', current.complaintStats.total], ['Pending', current.complaintStats.pending], ['Resolved', current.complaintStats.resolved], ['Reopened', current.complaintStats.reopened]].map(([label, value]) => (
+            <div key={label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft">
+              <p className="text-[13px] font-medium text-slate-500">{label}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{value ?? 0}</p>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -134,9 +148,15 @@ export default function StudentDetailPage() {
                 columns={1}
                 items={[
                   { label: 'Department', value: current.department },
+                  { label: 'Course', value: current.course },
                   { label: 'Academic year', value: formatAcademicYear(current.academicYear) },
+                  { label: 'Batch', value: current.batch },
+                  { label: 'Admission date', value: current.admissionDate ? formatDate(current.admissionDate) : null },
+                  { label: 'Expected graduation', value: current.expectedGraduationDate ? formatDate(current.expectedGraduationDate) : null },
                   { label: 'Email', value: current.email },
                   { label: 'Mobile', value: current.mobile ?? '—' },
+                  { label: 'Alternate mobile', value: current.alternateMobile },
+                  { label: 'Bed', value: current.bedNumber },
                   { label: 'Registered', value: formatDate(current.createdAt) },
                   { label: 'Last sign-in', value: formatDateTime(current.lastLoginAt) },
                 ]}
@@ -146,6 +166,9 @@ export default function StudentDetailPage() {
         </div>
       </div>
 
+      {modal === 'edit' && (
+        <StudentFormModal open mode="account" student={current} onClose={() => setModal(null)} onSaved={() => { setStudent(null); reload(); }} />
+      )}
       {modal === 'transfer' && (
         <RoomPickerDialog
           student={current}

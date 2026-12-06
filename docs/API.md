@@ -130,7 +130,14 @@ The authoritative role list for each action is `ACTIONS` in `workflow.js`. The t
 ### Students and lifecycle
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/students`, `/students/:id` | Filters: `search, hostelId, blockId, roomStatus, accountStatus, academicStatus, admissionYear, restricted, lifecycle=graduating` |
+| GET | `/students`, `/students/:id` | Filters: `search, hostelId, blockId, floorId, roomId, roomStatus, accountStatus (incl. awaiting_registration), academicStatus, admissionYear, restricted, lifecycle=graduating, registration=registered\|pending\|all, department, academicYear, batch, source, sort, order`. Default `registration=registered` |
+| GET | `/students/summary`, `/students/form-options`, `/students/room-options`, `/students/export` | Directory counts; drop-down data; rooms with free beds; CSV/XLSX/PDF exports (8 report types) |
+| POST | `/students` | Add a roster entry (no account, password or email) |
+| GET, PATCH | `/students/roster/:id` | Roster entry awaiting QR registration |
+| POST | `/students/roster/:id/status` | `{ active, reason }`, deactivate or re-activate (never deleted) |
+| PATCH | `/students/:id` | Edit a registered student (`confirmEmailChange` needed to change the email) |
+| GET, POST, PATCH | `/academic-departments`, `/academic-departments/:id` | Controlled department list with codes and aliases |
+| * | `/student-imports/…` | Bulk import: upload, mapping, validation, rows, confirm (202), cancel, retry, rollback, reports. See [STUDENTS_API.md](../STUDENTS_API.md) |
 | POST | `/students/:id/deactivate` | `{ reason, academicStatus? }`; records and complaints are kept |
 | POST | `/students/:id/reactivate` | `{ reason, academicStatus? }` |
 | POST | `/students/:id/status` | `{ status: active\|inactive\|suspended\|deactivated, reason }` |
@@ -167,6 +174,10 @@ The authoritative role list for each action is `ACTIONS` in `workflow.js`. The t
 | GET, POST, PATCH, DELETE | `/monthly-reports/recipients…` | Extra report recipients |
 | GET | `/email-deliveries` | Outbox: `status, type, search, from, to`; returns `{ items, summary }`. Message bodies are never returned |
 | POST | `/email-deliveries/:id/retry`, `/email-deliveries/retry-failed` | |
+
+## Reports & Analytics — `/reports`
+
+Analytics dashboards, detailed reports, PDF generation, report history, schedules and email settings for the four console roles (staff: `/reports/staff`, own figures only). Full reference, permissions and formulas: [REPORTS_API.md](../REPORTS_API.md). Student analytics: `GET /reports/students` (aggregates only; report type `students`), see [STUDENTS_API.md](../STUDENTS_API.md).
 
 ## Other
 

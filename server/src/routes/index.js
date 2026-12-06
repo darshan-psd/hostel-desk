@@ -6,6 +6,7 @@ import authRoutes from '../modules/auth/auth.routes.js';
 import filesRoutes from '../modules/files/files.routes.js';
 import healthRoutes from '../modules/health/health.routes.js';
 import notificationsRoutes from '../modules/notifications/notifications.routes.js';
+import analyticsRoutes from '../modules/analytics/analytics.routes.js';
 import registrationRoutes from '../modules/registration/registration.routes.js';
 import adminRoutes from './admin.routes.js';
 import manageRoutes from './manage.routes.js';
@@ -21,6 +22,7 @@ import studentRoutes from './student.routes.js';
  *   /api/notifications/*   any signed-in user — their own notifications only
  *   /api/admin/*           admin only           (role enforced here, at the router level)
  *   /api/manage/*          admin, warden, estate manager, supervisor — scoped to their hostels/departments
+ *   /api/reports/*         Reports & Analytics — console roles (scoped) + staff (own performance only)
  *   /api/student/*         student only
  *   /api/staff/*           maintenance staff only
  */
@@ -40,6 +42,7 @@ router.use('/files', filesRoutes);
 router.use('/notifications', authenticate, authorize(), notificationsRoutes);
 router.use('/admin', authenticate, authorize(ROLES.ADMIN), adminRoutes);
 router.use('/manage', authenticate, authorize(...CONSOLE_ROLES), manageRoutes);
+router.use('/reports', authenticate, authorize(...CONSOLE_ROLES, ROLES.STAFF), analyticsRoutes);
 router.use('/student', authenticate, authorize(ROLES.STUDENT), studentRoutes);
 router.use('/staff', authenticate, authorize(ROLES.STAFF), staffRoutes);
 

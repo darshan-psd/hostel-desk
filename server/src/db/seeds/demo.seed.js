@@ -170,6 +170,20 @@ export async function seedDemo(client, { log, demoPassword }) {
   }
   log(`   student registry: ${STUDENT_REGISTRY.length} records`);
 
+  // Academic departments for the demo roster (codes are demo values; real ones are set by an administrator).
+  const DEMO_DEPARTMENT_CODES = {
+    'Computer Science and Engineering': 'CSE', 'Information Technology': 'IT', 'Electronics and Communication Engineering': 'ECE',
+    'Electrical and Electronics Engineering': 'EEE', 'Mechanical Engineering': 'MECH', 'Civil Engineering': 'CIVIL', Biotechnology: 'BT',
+  };
+  for (const name of [...new Set(STUDENT_REGISTRY.map((entry) => entry.department))]) {
+    await client.query(
+      `INSERT INTO academic_departments (name, code)
+       SELECT $1::text, $2::text WHERE NOT EXISTS (SELECT 1 FROM academic_departments WHERE lower(name) = lower($1) AND deleted_at IS NULL)`,
+      [name, DEMO_DEPARTMENT_CODES[name] ?? null],
+    );
+    await client.query('UPDATE academic_departments SET code = $2 WHERE lower(name) = lower($1) AND code IS NULL AND deleted_at IS NULL', [name, DEMO_DEPARTMENT_CODES[name] ?? null]);
+  }
+
   // Registered students (one active, one close to graduation)
   for (const demo of [DEMO_STUDENT, DEMO_STUDENT_GRADUATING]) {
     const studentExists = await client.query('SELECT 1 FROM students WHERE register_number = $1', [demo.registerNumber]);

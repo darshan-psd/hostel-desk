@@ -2,6 +2,31 @@
 
 Tracks every requirement from the project brief. ✅ done · ⚠️ done with a noted limitation
 
+## Reports & Analytics module (2026-12-06)
+
+Brief: "MASTER PROMPT — Reports & Analytics Module". API and formulas in [REPORTS_API.md](REPORTS_API.md); operations in [REPORTS_SETUP.md](REPORTS_SETUP.md); tests in [TEST_REPORT.md](TEST_REPORT.md).
+
+| Phase | Scope | Status |
+|---|---|---|
+| R1 | Audit of the existing reporting, scope and job code; plan ([PLAN.md](PLAN.md#reports--analytics-module)) | ✅ |
+| R2 | Migration `005_reports_analytics.sql`: schedules, generated reports, delivery logs, append-only report audit; 3 disabled default schedules | ✅ |
+| R3 | Analytics service (`modules/analytics/`): global filters, role scope in SQL, 15 KPIs with previous-period change, dashboard, complaint, hostel (drill-down), maintenance, staff and feedback reports, CSV export | ✅ |
+| R4 | Server-side PDF (pdfkit): cover, executive summary, vector charts, sections, details, observations, page numbers | ✅ |
+| R5 | Background queue: generation, per-recipient email delivery, retries with backoff, stale-lock recovery, duplicate prevention, missed-run catch-up, retention purge | ✅ |
+| R6 | Schedules (weekly/monthly/yearly, Asia/Kolkata), Email Report Settings, preview, test email, send now | ✅ |
+| R7 | Client: "Reports & Analytics" sidebar section with 8 pages (staff get "My Performance"), Recharts charts with table views | ✅ |
+| R8 | Tests (26 new, 140 total passing), lint, build, browser checks for admin, warden and staff at 1366 px and 390 px | ✅ |
+| R9 | Documentation | ✅ |
+
+**Notes and limitations**
+- ⚠️ Migration 005 was first applied to the development database **before** a backup completed (the default `pg_dump` 16 refused the PostgreSQL 18 server and the error was hidden). The database had no complaints and the migration is additive only. A backup was taken right after with `pg_dump` 18: `backups/hostel_desk-2026-12-06T11-46-52-905Z.dump`.
+- ⚠️ Each recipient receives an individual email. CC/BCC types are recorded in the delivery log but are not shown as message headers.
+- ⚠️ "Accepted" means the SMTP server accepted the message, not that it reached the inbox.
+- ⚠️ Status KPIs show the **current** status of complaints raised in the period, not the status at the period end.
+- The dashboard cache is in memory (60 s) per server instance.
+- The older *Monthly Reports* module (Admin) is kept unchanged alongside the new module.
+- Schedules are disabled until an admin adds recipients and enables them. No real report email was sent during development or testing.
+
 ## Upgrade: six roles, workflow, reporting (started 2026-12-05)
 
 Brief: "MASTER DEVELOPMENT PROMPT — Hostel Help Desk — Complete System Upgrade". Plan in [PLAN.md](PLAN.md); checklist in [CHECKLIST.md](CHECKLIST.md).
@@ -245,6 +270,29 @@ Fixed: a restricted student was not told until a submission failed. `GET /api/st
   - Tested in `email-delivery.test.js`.
 - **DSU branding:** the client shows the Dhanalakshmi Srinivasan University crest (`client/public/dsu-logo.png`) and the product name "DSU Help Desk" on the login screen, sidebar, QR posters and print sheets.
 - **Admin team list:** `GET /api/admin/admins` (read-only) is shown on the Settings page.
+
+## Student management and bulk Excel import ✅ (2026-12-06)
+Details: [STUDENT_IMPORT.md](STUDENT_IMPORT.md), [FIELD_MAPPING.md](FIELD_MAPPING.md), [VALIDATION_RULES.md](VALIDATION_RULES.md), [STUDENTS_API.md](STUDENTS_API.md).
+- **Migration `006_student_management_import.sql`** (additive):
+  - New tables: `academic_departments` (seeded from existing department names), `student_import_sessions` and `student_import_rows`.
+  - Optional roster columns: course, batch, dates, alternate mobile, allocated room and bed, source, import session, created/updated by, deactivation.
+  - Matching columns on `students`.
+- **Roster model:** "Add student" and Excel import create roster entries only. Students still activate through QR + email OTP. No passwords are created, no emails are sent, and nothing is marked verified. An allocated room reserves a bed, and QR registration of that student is pinned to it.
+- **Import engine** (`modules/student-import/`):
+  - Parsing with SheetJS 0.20.3: macros, passwords and zip bombs are refused, and formulas are never evaluated.
+  - Deterministic alias mapping; fuzzy matches are suggestions only.
+  - Per-field normalisation and validation, with relationships resolved without creating anything.
+  - Duplicate modes skip, update and strict_new.
+  - Preview with corrections and exclusions; strict or valid-only import; idempotent confirm.
+  - Background processing with recovery, retry, compensating rollback, history and audit.
+- **Students page:**
+  - Summary cards and registration, location and academic filters.
+  - Sortable columns with column visibility and row actions.
+  - Add/edit modal with dependent hostel → block → floor → room drop-downs.
+  - Roster entry page, Academic departments dialog, and export (Excel, CSV, PDF; 8 report types).
+- **Student detail:** Edit details, new fields, complaint statistics and the "Added via" badge.
+- **Student Analytics** (Reports & Analytics, admin and warden): 14 KPIs and 9 charts. A "Student Summary Report" PDF type works for manual and scheduled reports (aggregates only).
+- **Tests:** `server/tests/student-import.test.js` (38 tests). The full suite is 178/178.
 
 ---
 

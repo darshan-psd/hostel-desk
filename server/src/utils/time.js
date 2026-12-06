@@ -70,3 +70,40 @@ export function formatInstitutionDate(value, timeZone = env.APP_TIMEZONE) {
   const date = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00Z`) : new Date(value);
   return new Intl.DateTimeFormat('en-IN', { timeZone, day: '2-digit', month: 'short', year: 'numeric' }).format(date);
 }
+
+// ─── Calendar helpers for analytics periods and report schedules ────────────
+
+/** Shift a YYYY-MM-DD date by `days` (calendar arithmetic, timezone-free). */
+export function addDaysIso(iso, days) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/** ISO weekday of a YYYY-MM-DD date: Monday = 1 … Sunday = 7. */
+export function isoWeekday(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay() || 7;
+}
+
+/** The UTC instant of a wall-clock time in `timeZone` (handles DST by re-checking the offset). */
+export function zonedWallTimeToUtc(year, month, day, hour = 0, minute = 0, timeZone = env.APP_TIMEZONE) {
+  const wall = Date.UTC(year, month - 1, day, hour, minute);
+  const offsetAt = (instant) => {
+    const p = Object.fromEntries(
+      new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+        .formatToParts(new Date(instant))
+        .filter((part) => part.type !== 'literal')
+        .map((part) => [part.type, Number(part.value)]),
+    );
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - instant;
+  };
+  let guess = wall - offsetAt(wall);
+  guess = wall - offsetAt(guess);
+  return new Date(guess);
+}
+
+/** YYYY-MM-DD of `date` in `timeZone`. */
+export function zonedIsoDate(date = new Date(), timeZone = env.APP_TIMEZONE) {
+  const { year, month, day } = zonedParts(date, timeZone);
+  return isoDate(year, month, day);
+}

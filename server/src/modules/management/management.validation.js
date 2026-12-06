@@ -161,12 +161,22 @@ export const listStudentsSchema = z.object({
   search: z.string().trim().max(100).optional(),
   hostelId: optionalId,
   blockId: optionalId,
+  floorId: optionalId,
+  roomId: optionalId,
   roomStatus: z.enum(['assigned', 'unassigned']).optional(),
-  accountStatus: z.enum(['active', 'inactive', 'suspended', 'deactivated']).optional(),
+  accountStatus: z.enum(['active', 'inactive', 'suspended', 'deactivated', 'awaiting_registration']).optional(),
   academicStatus: z.enum(ACADEMIC_STATUSES).optional(),
   admissionYear: z.coerce.number().int().min(2000).max(2100).optional(),
   restricted: booleanString,
   lifecycle: z.enum(['graduating']).optional(),
+  // Student management additions.
+  registration: z.enum(['registered', 'pending', 'all']).optional(),
+  department: z.string().trim().max(80).optional(),
+  academicYear: z.coerce.number().int().min(1).max(6).optional(),
+  batch: z.string().trim().max(40).optional(),
+  source: z.enum(['qr', 'manual', 'excel', 'roster']).optional(),
+  sort: z.enum(['name', 'register', 'department', 'year', 'hostel', 'room', 'created', 'lastLogin', 'complaints', 'graduation']).optional(),
+  order: z.enum(['asc', 'desc']).optional(),
 });
 
 // ─── Complaint-limit monitoring ────────────────────────────────────────────

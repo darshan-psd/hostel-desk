@@ -12,8 +12,9 @@ import { useAsync } from '@/hooks/useAsync.js';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle.js';
 import { useFilters } from '@/hooks/useFilters.js';
 import { formatDateTime } from '@/utils/format.js';
+import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const REASONS = {
   success: 'Signed in',
   bad_password: 'Wrong password',

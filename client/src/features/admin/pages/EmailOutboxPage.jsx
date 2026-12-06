@@ -18,8 +18,9 @@ import { useFilters } from '@/hooks/useFilters.js';
 import { useToast } from '@/hooks/useToast.js';
 import { getErrorMessage } from '@/utils/errors.js';
 import { formatDateTime } from '@/utils/format.js';
+import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const STATUS = {
   pending: { label: 'Pending', tone: 'amber' },
   sent: { label: 'Sent', tone: 'green' },

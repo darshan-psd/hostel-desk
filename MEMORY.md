@@ -24,11 +24,18 @@ _Last updated: 2026-12-05 (six-roles upgrade)_
 - **Identity verification:** `modules/registration/identityVerification.js`. It is designed to be swapped out (SSO or SMS later).
 - **Background jobs:** `jobs/scheduler.js` runs overdue, auto-close, graduation check, monthly report and report delivery every `JOBS_INTERVAL_MINUTES` under `pg_try_advisory_lock(74201001)` (safe with several instances; `JOBS_ENABLED=false` + `npm run jobs:run` from cron also works). `jobs/emailDeliveryWorker.js` drains the notification outbox every `EMAIL_POLL_SECONDS`.
 - **Monthly reports:** `modules/monthly-reports/` — `reportMetrics.js` (event-based, from status history), `reportExport.js` (pdfkit + CSV), `monthlyReports.service.js` (schedule, upsert, batches, deliveries).
+- **Reports & Analytics:** `modules/analytics/` at `/api/reports` — `analytics.filters.js` (presets, periods, `complaintWhere` scope + filters), `analytics.service.js` (KPIs and reports), `analytics.pdf.js`, `analytics.jobs.js` (queue, schedules, email), `analytics.reports.service.js` (history, schedules, settings). Client in `client/src/features/reports/`. Formulas: [REPORTS_API.md](REPORTS_API.md).
+- **Student management & import:**
+  - `modules/student-import/` (fields, mapping, normalize, parse, validate, service, template, routes at `/api/admin/student-imports`).
+  - `modules/students/students.directory.service.js`: the directory UNION of accounts and roster entries, plus manual add/edit and form options.
+  - `students.reports.service.js`: exports. `analytics/analytics.students.js`: `/api/reports/students`.
+  - Client: `features/admin/pages/Student*Page.jsx`, `RosterStudentPage.jsx`, `features/admin/students/`, `features/reports/pages/StudentAnalyticsPage.jsx`. Docs: [STUDENT_IMPORT.md](STUDENT_IMPORT.md).
 - **Email:** `integrations/email/` with `console`, `smtp` and `test` transports. Which events email is a setting (`notifications.email_events`, Admin → Settings). The submission email body/subject is `renderSubmissionEmail` in `templates.js` and must keep the brief's exact format. Recipients come from user accounts: admins + wardens of the hostel/block + estate managers + the routed supervisor; if a warden or estate manager is missing, admins get a `system.missing_recipient` notification.
+- **Pagination: 20 rows per page everywhere.** Server list endpoints default to 20 (`pagination(query, 20)`, max 100). Client pages use `DEFAULT_PAGE_SIZE` from `constants/pagination.js`. `DataTable`, `SimpleTable` and other tables page client-side (`hooks/usePagedRows.js`) when given more than 20 rows, so server-paginated lists must request 20 or they would be paged twice. Exceptions: the student and staff complaint card lists (10), notifications (15) and the QR code grid (48) are not tables.
 - **Client:** pages in `client/src/features/<area>/pages/`, routes in `client/src/routes/router.jsx` (lazy-loaded per page), API wrappers in `client/src/api/*.api.js`, shared UI in `components/ui/`.
 
 ## Invariants: don't break these
-- **Schema changes only through a new numbered migration** in `server/src/db/migrations/`. Never edit an applied one; the migrator checks checksums. The latest is `004_six_roles_workflow_reporting.sql`. **Back up first** (`npm run db:backup`).
+- **Schema changes only through a new numbered migration** in `server/src/db/migrations/`. Never edit an applied one; the migrator checks checksums. The latest is `006_student_management_import.sql`. **Back up first** (`npm run db:backup`).
 - **One transaction per action.** Status change, status history, notifications, the email delivery row and the audit log are written together, with the complaint row locked. Pass the transaction's `db` down; don't use the pool inside an action.
 - **Completed always goes to Pending Verification (`admin_review`).** Staff can never resolve. The supervisor (or estate manager/admin) verifies → `resolved`; the student confirms → `verified`; a manager or the auto-close job → `closed`.
 - **Reopen keeps the same row and token.** Each reopen adds a `complaint_reopens` row (number, reason, previous status/dates/staff); photos link to it. `complaint_status_history`, `complaint_reopens` and `student_account_history` are append-only (triggers).
@@ -36,6 +43,9 @@ _Last updated: 2026-12-05 (six-roles upgrade)_
 - **No duplicates:** notifications carry `dedupe_key` (unique per user); one scheduled monthly report per period (partial unique index + conditional upsert); report deliveries unique per (report, batch, recipient).
 - **Complaint limits never block automatically.** Restriction needs `complaintLimits.enforcementEnabled`, an admin and a reason; emergency complaints are always accepted.
 - **Deactivating a student keeps everything** and revokes their sessions in the same transaction.
+- **Accounts are created only by QR registration.** Manual add and Excel import write `student_registry` roster entries, never users or passwords, and never mark email or phone verified. Student records are deactivated, never deleted; an import rollback deactivates unregistered entries only.
+- **Reserved beds count as occupied.** An active, unregistered roster entry with `allocated_room_id` holds a bed (`ROSTER_UNREGISTERED` in `import.validate.js`). Every capacity check counts reservations except the entry's own (`lockRoomForAssignment(..., { exceptRegistryId })`). QR registration of that student must use that room (`ROOM_NOT_ALLOCATED`).
+- **The import never guesses.** Fuzzy header matches stay `suggested` until accepted, ambiguous dates are errors, and hostels, rooms and departments are never auto-created. Mapping is local and deterministic, with no external services.
 - **The room comes from the server-side verification record**, never from the browser, during registration.
 - **Complaints keep snapshots** (`category_name`, `problem_title`), so catalogue edits never rewrite history.
 - **The audit log is append-only.** A database trigger blocks UPDATE and DELETE.
@@ -67,6 +77,14 @@ Labels: `reviewed` = "Under Review", `admin_review` = "Pending Verification", `v
 - **Never print `server/.env`.** It holds real SMTP and database secrets. `.env.example` must hold placeholders only (real-looking credentials were removed on 2026-12-05).
 - **Report dates use `APP_TIMEZONE`** (Asia/Kolkata). Compare with `AT TIME ZONE`, not server-local dates.
 - **The CSV export of complaint limits passes `all: true`.** Without it, pagination silently caps the export at one page.
+- **Postgres rejects unused bind parameters** ("bind message supplies N parameters"). In the analytics SQL, build params per query or inline already-validated integers.
+- **Analytics populations differ:** the cohort is complaints *created* in the period (current status); staff figures use assignments made in the period; feedback uses feedback submitted in the period. Don't mix them in one ratio.
+- **Report schedules are disabled by default** and must never be enabled by tests or seeds. Report recipients must be active management users or active `report_recipients`. Delivery status `accepted` ≠ delivered.
+- **pdfkit standard fonts are WinAnsi only.** Characters like ▲ ★ ≥ print as garbage in report PDFs; use plain text.
+- **Zod 4:** `z.record(z.enum([...]), …)` requires *every* key. Use `z.partialRecord` for optional keyed objects. `.extend({ x: z.undefined() })` becomes "nonoptional"; use `.omit()`.
+- **The student directory defaults to `registration=registered`** for backward compatibility. The Students page sends `all` to include roster entries awaiting registration.
+- **SheetJS is installed from the SheetJS CDN tarball** (`xlsx-0.20.3.tgz`); the npm registry's 0.18.5 is outdated and vulnerable. Don't pass `codepage` (the codepage tables aren't loaded). CSV is decoded to a UTF-8 string first.
+- **`pg_dump` version:** the default `pg_dump` (16) fails against the PG 18 server. Use `PG_DUMP=/Library/PostgreSQL/18/bin/pg_dump npm run db:backup`.
 - **Seed admins must change their password at first sign-in** (`SEED_ADMIN_FORCE_PASSWORD_CHANGE`). Tests do this step explicitly.
 
 ## Demo accounts (after `npm run db:setup`)

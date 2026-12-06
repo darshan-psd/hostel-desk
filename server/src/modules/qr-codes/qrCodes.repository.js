@@ -102,7 +102,8 @@ export async function hostelRoomChoices(hostelId, db = pool) {
   const { rows } = await db.query(
     `SELECT b.code AS block_code, b.name AS block_name, f.floor_number, f.label AS floor_label,
             r.room_number, r.capacity,
-            (SELECT count(*) FROM room_assignments ra WHERE ra.room_id = r.id AND ra.vacated_at IS NULL) AS occupied
+            (SELECT count(*) FROM room_assignments ra WHERE ra.room_id = r.id AND ra.vacated_at IS NULL)
+              + (SELECT count(*) FROM student_registry sr WHERE sr.allocated_room_id = r.id AND sr.is_active AND NOT EXISTS (SELECT 1 FROM students sx WHERE sx.registry_id = sr.id OR sx.register_number = sr.register_number)) AS occupied
        FROM rooms r ${ROOM_JOINS}
       WHERE h.id = $1
         AND r.is_active AND r.deleted_at IS NULL

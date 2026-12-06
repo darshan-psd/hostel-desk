@@ -22,8 +22,9 @@ import { formatRelative } from '@/utils/format.js';
 import ManagementUserFormModal from '../components/ManagementUserFormModal.jsx';
 import TempPasswordDialog from '../components/TempPasswordDialog.jsx';
 import { useLookups } from '../hooks/useLookups.js';
+import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const ROLE_TONES = { admin: 'indigo', warden: 'violet', estate_manager: 'teal', supervisor: 'blue' };
 
 const scopeText = (user) => {

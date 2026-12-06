@@ -3,6 +3,8 @@ import TrendChart from '@/components/charts/TrendChart.jsx';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card.jsx';
 import { LIMIT_STATUS } from '@/constants/complaints.js';
 import Badge from '@/components/ui/Badge.jsx';
+import Pagination from '@/components/ui/Pagination.jsx';
+import { usePagedRows } from '@/hooks/usePagedRows.js';
 
 const fmt = (value, digits = 1) => (value === null || value === undefined ? '—' : Number.isInteger(value) ? value : Number(value).toFixed(digits));
 
@@ -35,6 +37,7 @@ function Delta({ metric, name }) {
 }
 
 function Table({ columns, rows, empty = 'No data for this period.' }) {
+  const paged = usePagedRows(rows);
   if (!rows?.length) return <p className="text-sm text-slate-500">{empty}</p>;
   return (
     <div className="overflow-x-auto">
@@ -49,7 +52,7 @@ function Table({ columns, rows, empty = 'No data for this period.' }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
-          {rows.map((row, index) => (
+          {paged.visible.map((row, index) => (
             <tr key={row.id ?? row.name ?? index}>
               {columns.map((column) => (
                 <td key={column.key} className="px-2 py-2 tabular-nums text-slate-700">
@@ -60,6 +63,7 @@ function Table({ columns, rows, empty = 'No data for this period.' }) {
           ))}
         </tbody>
       </table>
+      {paged.active && <Pagination className="mt-3" page={paged.page} pageSize={paged.pageSize} total={paged.total} onPageChange={paged.setPage} />}
     </div>
   );
 }

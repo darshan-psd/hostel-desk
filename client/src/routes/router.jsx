@@ -44,6 +44,10 @@ const RoomsPage = page(() => import('@/features/admin/pages/RoomsPage.jsx'));
 const RoomDetailPage = page(() => import('@/features/admin/pages/RoomDetailPage.jsx'));
 const StudentsPage = page(() => import('@/features/admin/pages/StudentsPage.jsx'));
 const StudentDetailPage = page(() => import('@/features/admin/pages/StudentDetailPage.jsx'));
+const RosterStudentPage = page(() => import('@/features/admin/pages/RosterStudentPage.jsx'));
+const StudentImportPage = page(() => import('@/features/admin/pages/StudentImportPage.jsx'));
+const StudentImportHistoryPage = page(() => import('@/features/admin/pages/StudentImportHistoryPage.jsx'));
+const StudentAnalyticsPage = page(() => import('@/features/reports/pages/StudentAnalyticsPage.jsx'));
 const QrCodesPage = page(() => import('@/features/admin/pages/QrCodesPage.jsx'));
 const AdminFeedbackPage = page(() => import('@/features/admin/pages/AdminFeedbackPage.jsx'));
 const ReportsPage = page(() => import('@/features/admin/pages/ReportsPage.jsx'));
@@ -55,6 +59,25 @@ const MonthlyReportsPage = page(() => import('@/features/admin/pages/MonthlyRepo
 const EmailOutboxPage = page(() => import('@/features/admin/pages/EmailOutboxPage.jsx'));
 const DeactivationRequestsPage = page(() => import('@/features/admin/pages/DeactivationRequestsPage.jsx'));
 const LoginActivityPage = page(() => import('@/features/admin/pages/LoginActivityPage.jsx'));
+
+// Reports & Analytics (shared by admin, warden, estate manager, supervisor; staff: own performance)
+const AnalyticsDashboardPage = page(() => import('@/features/reports/pages/AnalyticsDashboardPage.jsx'));
+const ComplaintReportsPage = page(() => import('@/features/reports/pages/ComplaintReportsPage.jsx'));
+const HostelPerformancePage = page(() => import('@/features/reports/pages/HostelPerformancePage.jsx'));
+const MaintenanceReportsPage = page(() => import('@/features/reports/pages/MaintenanceReportsPage.jsx'));
+const StaffPerformancePage = page(() => import('@/features/reports/pages/StaffPerformancePage.jsx'));
+const FeedbackReportsPage = page(() => import('@/features/reports/pages/FeedbackReportsPage.jsx'));
+const ReportHistoryPage = page(() => import('@/features/reports/pages/ReportHistoryPage.jsx'));
+const EmailReportSettingsPage = page(() => import('@/features/reports/pages/EmailReportSettingsPage.jsx'));
+const analyticsRoutes = [
+  { path: 'analytics', element: <AnalyticsDashboardPage /> },
+  { path: 'analytics/complaints', element: <ComplaintReportsPage /> },
+  { path: 'analytics/hostels', element: <HostelPerformancePage /> },
+  { path: 'analytics/maintenance', element: <MaintenanceReportsPage /> },
+  { path: 'analytics/staff', element: <StaffPerformancePage /> },
+  { path: 'analytics/feedback', element: <FeedbackReportsPage /> },
+  { path: 'analytics/history', element: <ReportHistoryPage /> },
+];
 
 // Warden / Estate Manager / Supervisor (shared complaint console, scoped by the server)
 const ManageDashboard = page(() => import('@/features/manage/pages/ManageDashboard.jsx'));
@@ -127,6 +150,10 @@ export const router = createBrowserRouter([
     { path: 'staff', element: <StaffListPage /> },
     { path: 'staff/:id', element: <StaffDetailPage /> },
     { path: 'students', element: <StudentsPage /> },
+    { path: 'students/import', element: <StudentImportPage /> },
+    { path: 'students/imports', element: <StudentImportHistoryPage /> },
+    { path: 'students/imports/:id', element: <StudentImportPage /> },
+    { path: 'students/roster/:id', element: <RosterStudentPage /> },
     { path: 'students/:id', element: <StudentDetailPage /> },
     { path: 'hostels', element: <HostelsPage /> },
     { path: 'hostels/:id', element: <HostelDetailPage /> },
@@ -145,12 +172,17 @@ export const router = createBrowserRouter([
     { path: 'email-outbox', element: <EmailOutboxPage /> },
     { path: 'deactivation-requests', element: <DeactivationRequestsPage /> },
     { path: 'login-activity', element: <LoginActivityPage /> },
+    ...analyticsRoutes,
+    { path: 'analytics/students', element: <StudentAnalyticsPage /> },
+    { path: 'analytics/email-settings', element: <EmailReportSettingsPage /> },
     { path: 'notifications', element: <NotificationsPage /> },
     { path: 'profile', element: <ProfilePage /> },
   ]),
 
   portal(ROLES.WARDEN, [
     { index: true, element: <ManageDashboard /> },
+    ...analyticsRoutes,
+    { path: 'analytics/students', element: <StudentAnalyticsPage /> },
     { path: 'complaints', element: <AdminComplaintsPage /> },
     { path: 'complaints/:id', element: <AdminComplaintDetailPage /> },
     { path: 'students', element: <StudentsPage /> },
@@ -162,6 +194,7 @@ export const router = createBrowserRouter([
 
   portal(ROLES.ESTATE_MANAGER, [
     { index: true, element: <ManageDashboard /> },
+    ...analyticsRoutes,
     { path: 'complaints', element: <AdminComplaintsPage /> },
     { path: 'complaints/:id', element: <AdminComplaintDetailPage /> },
     { path: 'notifications', element: <NotificationsPage /> },
@@ -170,6 +203,7 @@ export const router = createBrowserRouter([
 
   portal(ROLES.SUPERVISOR, [
     { index: true, element: <ManageDashboard /> },
+    ...analyticsRoutes,
     { path: 'complaints', element: <AdminComplaintsPage /> },
     { path: 'complaints/:id', element: <AdminComplaintDetailPage /> },
     { path: 'notifications', element: <NotificationsPage /> },
@@ -181,6 +215,7 @@ export const router = createBrowserRouter([
     { path: 'assigned', element: <StaffComplaintsPage view="assigned" /> },
     { path: 'in-progress', element: <StaffComplaintsPage view="in_progress" /> },
     { path: 'completed', element: <StaffComplaintsPage view="completed" /> },
+    { path: 'analytics/staff', element: <StaffPerformancePage /> },
     { path: 'complaints/:id', element: <StaffComplaintDetailPage /> },
     { path: 'notifications', element: <NotificationsPage /> },
     { path: 'profile', element: <ProfilePage /> },
