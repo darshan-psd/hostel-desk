@@ -58,6 +58,14 @@ const schema = z.object({
   SIGNED_URL_TTL_MINUTES: z.coerce.number().int().min(1).max(1440).default(60),
 
   SERVE_CLIENT: z.stringbool().default(false),
+
+  // Institution timezone: ticket years, report periods and the report schedule use it.
+  APP_TIMEZONE: z.string().default('Asia/Kolkata'),
+  EMAIL_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
+  EMAIL_POLL_SECONDS: z.coerce.number().int().min(1).max(3600).default(5),
+  // How often background jobs (overdue alerts, auto-close, graduation checks, report schedule) run.
+  JOBS_INTERVAL_MINUTES: z.coerce.number().int().min(1).max(1440).default(5),
+  JOBS_ENABLED: z.stringbool().default(true),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -96,6 +104,13 @@ function parseTrustProxy(value) {
   if (value === 'false' || value === '') return false;
   if (/^\d+$/.test(value)) return Number(value);
   return value; // e.g. "loopback" or a comma-separated list of subnets
+}
+
+try {
+  new Intl.DateTimeFormat('en-IN', { timeZone: raw.APP_TIMEZONE });
+} catch {
+  console.error(`\nAPP_TIMEZONE "${raw.APP_TIMEZONE}" is not a valid IANA timezone (e.g. Asia/Kolkata).\n`);
+  process.exit(1);
 }
 
 export const env = Object.freeze({

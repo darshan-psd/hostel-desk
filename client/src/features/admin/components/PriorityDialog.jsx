@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { adminApi } from '@/api/admin.api.js';
+import { useConsole } from '@/hooks/useConsole.js';
 import PriorityPicker from '@/components/complaints/PriorityPicker.jsx';
 import Alert from '@/components/ui/Alert.jsx';
 import Button from '@/components/ui/Button.jsx';
@@ -9,6 +9,7 @@ import Modal from '@/components/ui/Modal.jsx';
 import { getErrorMessage } from '@/utils/errors.js';
 
 export default function PriorityDialog({ open, onClose, complaint, onChanged }) {
+  const { api } = useConsole();
   const [priority, setPriority] = useState(complaint.priority);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
@@ -22,7 +23,7 @@ export default function PriorityDialog({ open, onClose, complaint, onChanged }) 
     setSaving(true);
     setError('');
     try {
-      onChanged(await adminApi.complaints.priority(complaint.id, { priority, note: note.trim() || null }));
+      onChanged(await api.complaints.priority(complaint.id, { priority, note: note.trim() || null }));
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {

@@ -1,5 +1,5 @@
 import { hashPassword } from '../../utils/password.js';
-import { ADMINS, CATEGORIES, OTHER_PROBLEM_TITLE, SETTINGS } from './data/core.data.js';
+import { ADMINS, CATEGORIES, DEPARTMENTS, OTHER_PROBLEM_TITLE, SETTINGS, STATE_CLASSIFICATIONS } from './data/core.data.js';
 
 /** Idempotent: existing rows (matched by natural keys) are left untouched. */
 export async function seedCore(client, { log, adminPassword, forcePasswordChange }) {
@@ -11,6 +11,30 @@ export async function seedCore(client, { log, adminPassword, forcePasswordChange
     );
   }
 
+  const departmentIds = {};
+  let departmentsCreated = 0;
+  for (const department of DEPARTMENTS) {
+    const { rows, rowCount } = await client.query(
+      `INSERT INTO departments (code, name, kind, is_maintenance, description) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT DO NOTHING RETURNING id`,
+      [department.code, department.name, department.kind, department.isMaintenance, department.description],
+    );
+    departmentsCreated += rowCount;
+    departmentIds[department.code] =
+      rows[0]?.id ?? (await client.query('SELECT id FROM departments WHERE code = $1', [department.code])).rows[0]?.id;
+  }
+
+  let statesCreated = 0;
+  for (const [index, state] of STATE_CLASSIFICATIONS.entries()) {
+    const { rowCount } = await client.query(
+      `INSERT INTO state_classifications (code, name, description, display_order) VALUES ($1, $2, $3, $4)
+       ON CONFLICT DO NOTHING`,
+      [state.code, state.name, state.description, (index + 1) * 10],
+    );
+    statesCreated += rowCount;
+  }
+  log(`   departments: ${departmentsCreated} created · state classifications: ${statesCreated} created`);
+
   let categoriesCreated = 0;
   let problemsCreated = 0;
   for (const [index, category] of CATEGORIES.entries()) {
@@ -21,12 +45,18 @@ export async function seedCore(client, { log, adminPassword, forcePasswordChange
     let categoryId = existing.rows[0]?.id;
     if (!categoryId) {
       const inserted = await client.query(
-        `INSERT INTO complaint_categories (name, description, icon, display_order)
-         VALUES ($1, $2, $3, $4) RETURNING id`,
-        [category.name, category.description, category.icon, (index + 1) * 10],
+        `INSERT INTO complaint_categories (name, description, icon, display_order, department_id, requires_state_classification)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+        [category.name, category.description, category.icon, (index + 1) * 10, departmentIds[category.department] ?? null, Boolean(category.requiresStateClassification)],
       );
       categoryId = inserted.rows[0].id;
       categoriesCreated += 1;
+    } else {
+      // Existing installations: map unmapped categories to their department, never overriding an admin's choice.
+      await client.query('UPDATE complaint_categories SET department_id = $2 WHERE id = $1 AND department_id IS NULL', [
+        categoryId,
+        departmentIds[category.department] ?? null,
+      ]);
     }
 
     const problems = [

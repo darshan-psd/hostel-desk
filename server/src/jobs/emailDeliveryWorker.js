@@ -1,10 +1,12 @@
 import { withTransaction } from '../config/db.js';
 import { sendEmail } from '../integrations/email/index.js';
 import { renderNotificationEmail } from '../integrations/email/templates.js';
+import { env } from '../config/env.js';
 import { logger } from '../utils/logger.js';
+import { maskEmail } from '../utils/mask.js';
 
-const POLL_SECONDS = Number(process.env.EMAIL_POLL_SECONDS) || 5;
-const MAX_ATTEMPTS = 5;
+const POLL_SECONDS = env.EMAIL_POLL_SECONDS;
+const MAX_ATTEMPTS = env.EMAIL_MAX_ATTEMPTS;
 
 /**
  * Send queued notification emails. Rows are claimed with SKIP LOCKED so
@@ -48,7 +50,7 @@ export async function processEmailDeliveries({ limit = 20 } = {}) {
           [row.id, attempts, String(err.message).slice(0, 500), MAX_ATTEMPTS],
         );
         result.failed += 1;
-        logger.warn(`Email to ${row.destination} failed (attempt ${attempts}/${MAX_ATTEMPTS}): ${err.message}`);
+        logger.warn(`Email to ${maskEmail(row.destination)} failed (attempt ${attempts}/${MAX_ATTEMPTS}): ${err.message}`);
       }
     }
     return result;

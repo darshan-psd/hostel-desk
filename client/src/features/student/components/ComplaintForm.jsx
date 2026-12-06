@@ -47,11 +47,12 @@ function Section({ number, id, title, description, error, children }) {
 export default function ComplaintForm({ options }) {
   const navigate = useNavigate();
   const toast = useToast();
-  const { categories, uploads } = options;
+  const { categories, uploads, stateClassifications = [] } = options;
 
   const [categoryId, setCategoryId] = useState(null);
   const [problemId, setProblemId] = useState(null);
   const [customProblem, setCustomProblem] = useState('');
+  const [stateClassificationId, setStateClassificationId] = useState(null);
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState('medium');
   const [photos, setPhotos] = useState([]);
@@ -62,6 +63,9 @@ export default function ComplaintForm({ options }) {
 
   const category = useMemo(() => categories.find((item) => item.id === categoryId), [categories, categoryId]);
   const problem = category?.problems.find((item) => item.id === problemId);
+  const needsState = Boolean(category?.requiresStateClassification);
+  // Section numbers shift when the category asks for a state / menu section.
+  const step = (base) => (category ? base + (needsState ? 1 : 0) : base - 1);
 
   const clearError = (field) => setErrors((current) => ({ ...current, [field]: undefined }));
 
@@ -69,6 +73,7 @@ export default function ComplaintForm({ options }) {
     setCategoryId(id);
     setProblemId(null);
     setCustomProblem('');
+    setStateClassificationId(null);
     clearError('categoryId');
   };
 
@@ -76,6 +81,7 @@ export default function ComplaintForm({ options }) {
     const found = {};
     if (!categoryId) found.categoryId = 'Choose the category that best fits the problem';
     else if (!problemId) found.problemId = 'Choose the problem';
+    if (needsState && !stateClassificationId) found.stateClassificationId = 'Choose the state / menu section';
     if (problem?.isOther && customProblem.trim().length < 3) found.customProblem = 'Describe the problem in a few words';
     if (description.length > DESCRIPTION_MAX) found.description = `Keep the description under ${DESCRIPTION_MAX} characters`;
     if (!priority) found.priority = 'Choose how urgent this is';
@@ -105,13 +111,14 @@ export default function ComplaintForm({ options }) {
           categoryId,
           problemId,
           customProblem: problem?.isOther ? customProblem.trim() : undefined,
+          stateClassificationId: needsState ? stateClassificationId : undefined,
           description: description.trim(),
           priority,
         },
         photos.map((item) => item.file),
         setProgress,
       );
-      toast.success(`Complaint ${complaint.ticketId} submitted.`);
+      toast.success(`Complaint submitted successfully. Your complaint token is ${complaint.ticketId}.`);
       navigate(`/student/complaints/${complaint.id}/submitted`, { replace: true });
     } catch (error) {
       const fields = getFieldErrors(error);
@@ -181,8 +188,48 @@ export default function ComplaintForm({ options }) {
           </Section>
         )}
 
+        {category && needsState && (
+          <Section
+            number={3}
+            id="state-label"
+            title="Which state / menu section?"
+            description="Food complaints are sorted by the kitchen section that served the meal."
+            error={errors.stateClassificationId}
+          >
+            {stateClassifications.length ? (
+              <div role="radiogroup" aria-labelledby="state-label" className="flex flex-wrap gap-2" data-invalid={errors.stateClassificationId ? 'true' : undefined}>
+                {stateClassifications.map((state) => {
+                  const selected = state.id === stateClassificationId;
+                  return (
+                    <button
+                      key={state.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => {
+                        setStateClassificationId(state.id);
+                        clearError('stateClassificationId');
+                      }}
+                      className={
+                        selected
+                          ? 'rounded-xl border-2 border-brand-500 bg-brand-25 px-4 py-2.5 text-left text-sm font-semibold text-brand-800'
+                          : 'rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-left text-sm font-medium text-slate-700 hover:border-slate-300'
+                      }
+                    >
+                      {state.name}
+                      <span className="ml-1.5 font-mono text-xs text-slate-500">{state.code}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-sm text-slate-500">No sections are configured. Contact the hostel office.</p>
+            )}
+          </Section>
+        )}
+
         <Section
-          number={category ? 3 : 2}
+          number={step(3)}
           id="description-label"
           title="Additional details"
           description="Optional, but it helps: where exactly, since when, anything you've already tried."
@@ -206,7 +253,7 @@ export default function ComplaintForm({ options }) {
         </Section>
 
         <Section
-          number={category ? 4 : 3}
+          number={step(4)}
           id="priority-label"
           title="How urgent is it?"
           description="Choose Emergency only for safety risks. The hostel office may adjust the priority."
@@ -229,7 +276,7 @@ export default function ComplaintForm({ options }) {
         </Section>
 
         <Section
-          number={category ? 5 : 4}
+          number={step(5)}
           id="photos-label"
           title="Photos"
           description="Optional. A clear photo helps the maintenance team bring the right tools."

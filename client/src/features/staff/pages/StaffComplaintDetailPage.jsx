@@ -37,7 +37,7 @@ function CompleteDialog({ open, onClose, complaint, onDone }) {
     setError('');
     try {
       const updated = await staffApi.complete(complaint.id, { note: note.trim() || null }, photos.map((item) => item.file));
-      toast.success('Marked as completed. The hostel office will review your work.');
+      toast.success('Marked as completed. Your supervisor will verify the work.');
       onDone(updated);
     } catch (err) {
       const fields = getFieldErrors(err);
@@ -52,7 +52,7 @@ function CompleteDialog({ open, onClose, complaint, onDone }) {
       open={open}
       onClose={saving ? () => {} : onClose}
       title="Mark work as completed?"
-      description="The hostel office will review your work before the complaint is closed. Add a note and photos of the finished job."
+      description="Your supervisor will verify the work before the complaint is resolved. Add a note and photos of the finished job."
       size="lg"
       footer={
         <>
@@ -176,8 +176,8 @@ export default function StaffComplaintDetailPage() {
       <ComplaintHeader complaint={current} actions={primary} />
 
       {current.status === 'admin_review' && (
-        <Alert tone="info" className="mb-6" title="Waiting for the hostel office">
-          You marked this complete. An admin will review it; you'll be notified if anything else is needed.
+        <Alert tone="info" className="mb-6" title="Waiting for verification">
+          You marked this complete. Your supervisor will verify it; you'll be notified if anything else is needed.
         </Alert>
       )}
       {!current.actions.length && !['admin_review'].includes(current.status) && (

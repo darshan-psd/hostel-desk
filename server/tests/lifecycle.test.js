@@ -13,6 +13,7 @@ let student;
 let admin;
 let electrician;
 let plumber;
+let supervisor;
 let complaintId;
 
 const api = {
@@ -40,6 +41,7 @@ before(async () => {
   student = await loginAs(app, '22CSE1001');
   electrician = await loginAs(app, 'STF-E01');
   plumber = await loginAs(app, 'STF-P01');
+  supervisor = await loginAs(app, 'SUP-MNT');
   admin = await loginAs(app, 'admin1@example.com', 'Admin@12345');
   await api.post(admin, '/api/auth/change-password', { currentPassword: 'Admin@12345', newPassword: 'Warden@2026' });
 
@@ -67,7 +69,7 @@ describe('Complaint lifecycle', () => {
     assert.equal(queue.body.meta.total, 1);
 
     const detail = await api.get(admin, `/api/admin/complaints/${complaintId}`);
-    assert.deepEqual(detail.body.data.actions.sort(), ['assign', 'cancel', 'priority', 'reject', 'remark', 'review'].sort());
+    assert.deepEqual(detail.body.data.actions.sort(), ['assign', 'cancel', 'escalate', 'forward', 'priority', 'reject', 'remark', 'review'].sort());
     assert.equal(detail.body.data.student.email, 'priya.sharma@example.com', 'admins see contact details');
   });
 
@@ -154,7 +156,8 @@ describe('Complaint lifecycle', () => {
     assert.equal(done.body.data.status, 'admin_review');
     const last = done.body.data.timeline.slice(-2).map((entry) => [entry.toStatus, entry.actor.role]);
     assert.deepEqual(last, [['completed', 'staff'], ['admin_review', 'system']]);
-    assert.ok((await notificationTypes(admin)).includes('complaint.awaiting_review'));
+    // Verification goes to the department's supervisor (Electrical → SUP-MNT), not every admin.
+    assert.ok((await notificationTypes(supervisor)).includes('complaint.awaiting_review'));
     assert.ok((await notificationTypes(student)).includes('complaint.completed'));
   });
 
@@ -177,7 +180,7 @@ describe('Complaint lifecycle', () => {
 
   it('student rates the service and can reopen with a reason', async () => {
     const detail = (await api.get(student, `/api/student/complaints/${complaintId}`)).body.data;
-    assert.deepEqual(detail.actions.sort(), ['feedback', 'reopen']);
+    assert.deepEqual(detail.actions.sort(), ['confirm', 'feedback', 'reopen']);
     assert.equal(detail.images.completion.length, 1, 'student sees completion photos');
 
     const badRating = await api.post(student, `/api/student/complaints/${complaintId}/feedback`, { rating: 7 });

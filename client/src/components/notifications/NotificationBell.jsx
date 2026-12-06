@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck } from 'lucide-react';
 import { notificationsApi } from '@/api/notifications.api.js';
+import { ROLE_META } from '@/constants/roles.js';
 import Spinner from '@/components/ui/Spinner.jsx';
 import NotificationItem from './NotificationItem.jsx';
 
@@ -128,7 +129,7 @@ export default function NotificationBell({ role }) {
             )}
           </div>
           <Link
-            to={`/${role}/notifications`}
+            to={`${ROLE_META[role]?.home ?? `/${role}`}/notifications`}
             onClick={() => setOpen(false)}
             className="block border-t border-slate-100 px-4 py-2.5 text-center text-sm font-semibold text-brand-700 hover:bg-slate-50"
           >

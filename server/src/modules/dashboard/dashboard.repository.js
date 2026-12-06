@@ -1,6 +1,7 @@
 import { pool } from '../../config/db.js';
+import { SQL } from '../../constants/complaints.js';
 
-const OPEN = `c.status NOT IN ('resolved', 'rejected', 'cancelled')`;
+const OPEN = SQL.OPEN('c');
 
 export async function statusCounts() {
   const { rows } = await pool.query('SELECT status, count(*) AS total FROM complaints WHERE deleted_at IS NULL GROUP BY status');

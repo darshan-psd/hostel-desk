@@ -5,15 +5,21 @@ import { cn } from '@/utils/cn.js';
 const CLOSED = {
   rejected: { icon: X, text: 'This complaint was rejected by the hostel office.', classes: 'border-red-200 bg-red-50 text-red-800' },
   cancelled: { icon: Ban, text: 'This complaint was cancelled.', classes: 'border-slate-200 bg-slate-50 text-slate-700' },
-  reopened: { icon: RotateCcw, text: 'Reopened: the hostel office will review it again.', classes: 'border-rose-200 bg-rose-50 text-rose-800' },
+  reopened: { icon: RotateCcw, text: 'Reopened: it goes back to the supervisor to be fixed again.', classes: 'border-rose-200 bg-rose-50 text-rose-800' },
 };
 
 /** Horizontal stepper of the main lifecycle; side states shown as a banner. */
 export default function ComplaintProgress({ status, timeline = [] }) {
   const reached = new Set(timeline.map((entry) => entry.toStatus));
   const currentIndex = LIFECYCLE_STEPS.findIndex((step) => step.status === status);
-  // For side states, show progress up to the furthest main step ever reached.
-  const furthest = currentIndex >= 0 ? currentIndex : Math.max(...LIFECYCLE_STEPS.map((step, i) => (reached.has(step.status) ? i : -1)));
+  // A reopened complaint starts a new cycle: Submitted is done and it is back under review.
+  // Other side states (rejected, cancelled) show progress up to the furthest main step reached.
+  const furthest =
+    currentIndex >= 0
+      ? currentIndex
+      : status === 'reopened'
+        ? 1
+        : Math.max(...LIFECYCLE_STEPS.map((step, i) => (reached.has(step.status) ? i : -1)));
   const side = CLOSED[status];
 
   return (
@@ -26,7 +32,7 @@ export default function ComplaintProgress({ status, timeline = [] }) {
       )}
       <ol className="flex items-start" aria-label={`Progress: ${COMPLAINT_STATUS[status]?.label ?? status}`}>
         {LIFECYCLE_STEPS.map((step, index) => {
-          const done = index < furthest || (index === furthest && status === 'resolved');
+          const done = index < furthest || (index === furthest && status === 'closed');
           const current = index === furthest && !done;
           return (
             <li key={step.status} className="relative flex flex-1 flex-col items-center">

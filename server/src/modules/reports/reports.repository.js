@@ -1,6 +1,8 @@
 import { pool } from '../../config/db.js';
+import { SQL } from '../../constants/complaints.js';
 
-const OPEN = `c.status NOT IN ('resolved', 'rejected', 'cancelled')`;
+const OPEN = SQL.OPEN('c');
+const DONE = `c.status IN ${SQL.DONE}`;
 
 /**
  * Builds the shared WHERE clause for report queries.
@@ -36,10 +38,11 @@ export async function summary(filters) {
             count(*) FILTER (WHERE ${OPEN} AND c.priority = 'emergency') AS emergency_open,
             count(*) FILTER (WHERE c.priority = 'high') AS high_total,
             count(*) FILTER (WHERE c.priority = 'emergency') AS emergency_total,
-            count(*) FILTER (WHERE c.status = 'resolved') AS resolved,
-            count(*) FILTER (WHERE c.status IN ('rejected', 'cancelled')) AS closed,
+            count(*) FILTER (WHERE ${DONE}) AS resolved,
+            count(*) FILTER (WHERE c.status = 'closed') AS closed,
+            count(*) FILTER (WHERE c.status IN ('rejected', 'cancelled')) AS rejected_cancelled,
             count(*) FILTER (WHERE c.reopen_count > 0) AS reopened,
-            round(avg(extract(epoch FROM (c.resolved_at - c.created_at)) / 3600) FILTER (WHERE c.status = 'resolved')::numeric, 1)
+            round(avg(extract(epoch FROM (c.resolved_at - c.created_at)) / 3600) FILTER (WHERE c.resolved_at IS NOT NULL)::numeric, 1)
               AS avg_resolution_hours
        ${BASE_FROM} WHERE ${where}`,
     params,
@@ -60,9 +63,9 @@ export async function grouped(filters, dimension) {
   const { rows } = await pool.query(
     `SELECT ${key} AS id, ${label} AS name, count(*) AS total,
             count(*) FILTER (WHERE ${OPEN}) AS open,
-            count(*) FILTER (WHERE c.status = 'resolved') AS resolved,
+            count(*) FILTER (WHERE ${DONE}) AS resolved,
             count(*) FILTER (WHERE ${OPEN} AND c.due_at < now()) AS overdue,
-            round(avg(extract(epoch FROM (c.resolved_at - c.created_at)) / 3600) FILTER (WHERE c.status = 'resolved')::numeric, 1)
+            round(avg(extract(epoch FROM (c.resolved_at - c.created_at)) / 3600) FILTER (WHERE c.resolved_at IS NOT NULL)::numeric, 1)
               AS avg_resolution_hours
        ${BASE_FROM} WHERE ${where}
       GROUP BY ${key}, ${label}
@@ -95,9 +98,9 @@ export async function staffReport(filters) {
             count(DISTINCT c.id) FILTER (WHERE a.ended_at IS NULL AND c.status IN ('assigned', 'accepted', 'in_progress')) AS open,
             count(DISTINCT c.id) FILTER (WHERE a.ended_at IS NULL AND c.status = 'in_progress') AS in_progress,
             count(DISTINCT c.id) FILTER (WHERE a.completed_at IS NOT NULL) AS completed,
-            count(DISTINCT c.id) FILTER (WHERE c.status = 'resolved' AND a.completed_at IS NOT NULL) AS resolved,
+            count(DISTINCT c.id) FILTER (WHERE ${DONE} AND a.completed_at IS NOT NULL) AS resolved,
             round(avg(extract(epoch FROM (c.resolved_at - a.assigned_at)) / 3600)
-              FILTER (WHERE c.status = 'resolved' AND a.completed_at IS NOT NULL)::numeric, 1) AS avg_resolution_hours,
+              FILTER (WHERE c.resolved_at IS NOT NULL AND a.completed_at IS NOT NULL)::numeric, 1) AS avg_resolution_hours,
             (SELECT round(avg(f.rating)::numeric, 2) FROM feedback f WHERE f.staff_id = u.id) AS avg_rating
        FROM maintenance_staff ms
        JOIN users u ON u.id = ms.user_id

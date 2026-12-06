@@ -1,28 +1,51 @@
 import { withTransaction } from '../../config/db.js';
 import { diff, recordAdminAction } from '../audit/audit.service.js';
-import { clearSettingsCache, getMaxComplaintImages, getSlaHours } from './settings.service.js';
+import {
+  clearSettingsCache,
+  getAutoCloseSettings,
+  getComplaintLimitSettings,
+  getEmailEvents,
+  getMaxComplaintImages,
+  getReopenWindowDays,
+  getReportSchedule,
+  getSlaHours,
+  getStaffSpecializations,
+  getStudentLifecycleSettings,
+  saveSetting,
+} from './settings.service.js';
+
+/**
+ * Admin-facing settings. Each input field maps to one system_settings key;
+ * fields that are not sent are left unchanged. Object settings are merged with
+ * their current value so a partial update never drops other options.
+ */
+const FIELDS = {
+  slaHours: { key: 'complaints.sla_hours', read: getSlaHours, merge: true, description: 'Target resolution time (hours) per priority. Open complaints past this are overdue.' },
+  maxImages: { key: 'complaints.max_images', read: getMaxComplaintImages, description: 'Maximum number of photos per complaint.' },
+  autoClose: { key: 'complaints.auto_close', read: getAutoCloseSettings, merge: true, description: 'When resolved / verified complaints are closed automatically.' },
+  reopenWindowDays: { key: 'complaints.reopen_window_days', read: getReopenWindowDays, description: 'Days after resolution during which a student may reopen a complaint.' },
+  complaintLimits: { key: 'complaint_limits', read: getComplaintLimitSettings, merge: true, description: 'Complaint-limit monitoring thresholds and policy.' },
+  reportSchedule: { key: 'reports.schedule', read: getReportSchedule, merge: true, description: 'Monthly report generation schedule.' },
+  emailEvents: { key: 'notifications.email_events', read: getEmailEvents, merge: true, description: 'Complaint events that also send email.' },
+  studentLifecycle: { key: 'student_lifecycle', read: getStudentLifecycleSettings, merge: true, description: 'Graduation alerts and (optional) automatic deactivation policy.' },
+  staffSpecializations: { key: 'staff.specializations', read: getStaffSpecializations, description: 'Specializations offered when adding maintenance staff.' },
+};
 
 export async function getSettings() {
-  return { slaHours: await getSlaHours(), maxImages: await getMaxComplaintImages() };
+  const entries = await Promise.all(Object.entries(FIELDS).map(async ([name, field]) => [name, await field.read()]));
+  return Object.fromEntries(entries);
 }
 
-/** Update SLA targets / photo limit. Changes apply to complaints raised afterwards. */
 export async function updateSettings(actor, input) {
   const before = await getSettings();
+  const after = { ...before };
   await withTransaction(async (db) => {
-    const save = (key, value, description) =>
-      db.query(
-        `INSERT INTO system_settings (key, value, description, updated_by) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-        [key, JSON.stringify(value), description, actor.id],
-      );
-    if (input.slaHours) {
-      await save('complaints.sla_hours', input.slaHours, 'Target resolution time (hours) per priority. Open complaints past this are overdue.');
+    for (const [name, field] of Object.entries(FIELDS)) {
+      if (input[name] === undefined) continue;
+      const value = field.merge ? { ...before[name], ...input[name] } : input[name];
+      after[name] = value;
+      await saveSetting(db, field.key, value, field.description, actor.id);
     }
-    if (input.maxImages !== undefined) {
-      await save('complaints.max_images', input.maxImages, 'Maximum number of photos per complaint.');
-    }
-    const after = { slaHours: input.slaHours ?? before.slaHours, maxImages: input.maxImages ?? before.maxImages };
     const changes = diff(before, after);
     if (changes) await recordAdminAction(db, actor, { action: 'settings.updated', entityType: 'settings', entityLabel: 'System settings', ...changes });
   });

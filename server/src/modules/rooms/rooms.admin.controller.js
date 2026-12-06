@@ -30,13 +30,6 @@ export async function assignStudent(req, res) {
 }
 
 // Students
-export async function listStudents(req, res) {
-  const { items, meta } = await studentsAdminService.listStudents(req.validated.query);
-  sendSuccess(res, items, { meta });
-}
-export async function showStudent(req, res) {
-  sendSuccess(res, await studentsAdminService.getStudent(id(req)));
-}
 export async function transferStudent(req, res) {
   await service.transferStudent(actorFrom(req), id(req), req.body);
   sendSuccess(res, await studentsAdminService.getStudent(id(req)), { message: 'Student transferred.' });

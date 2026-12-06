@@ -7,13 +7,13 @@ export async function dashboard(req, res) {
   sendSuccess(res, await complaintsService.getStudentDashboard(req.user.id));
 }
 
-export async function formOptions(_req, res) {
-  sendSuccess(res, await complaintsService.getComplaintFormOptions());
+export async function formOptions(req, res) {
+  sendSuccess(res, await complaintsService.getComplaintFormOptions(req.user.id));
 }
 
 export async function create(req, res) {
   const complaint = await complaintsService.createStudentComplaint(req.user, req.body, req.files ?? []);
-  sendCreated(res, complaint, { message: `Complaint ${complaint.ticketId} submitted.` });
+  sendCreated(res, complaint, { message: `Complaint submitted successfully. Your complaint token is ${complaint.ticketId}.` });
 }
 
 export async function list(req, res) {
@@ -30,8 +30,15 @@ export async function show(req, res) {
 }
 
 export async function reopen(req, res) {
-  const complaint = await actions.reopenByStudent(actorFrom(req), req.validated.params.id, req.body);
-  sendSuccess(res, complaint, { message: `Complaint ${complaint.ticketId} reopened. The hostel office has been notified.` });
+  const complaint = await actions.reopenByStudent(actorFrom(req), req.validated.params.id, req.body, req.files ?? []);
+  sendSuccess(res, complaint, {
+    message: `Complaint reopened successfully. Your original complaint token ${complaint.ticketId} has been retained (reopen #${complaint.reopenCount}).`,
+  });
+}
+
+export async function confirm(req, res) {
+  const complaint = await actions.confirmResolution(actorFrom(req), req.validated.params.id, req.body);
+  sendSuccess(res, complaint, { message: `Thanks for confirming. Complaint ${complaint.ticketId} is marked as verified.` });
 }
 
 export async function feedback(req, res) {

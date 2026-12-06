@@ -1,6 +1,7 @@
 import { pool } from '../../config/db.js';
 import { FILTER_GROUPS, TERMINAL_STATUSES } from '../../constants/complaints.js';
 import { likePattern } from '../../utils/request.js';
+import { complaintScopeSql } from '../access/scope.js';
 
 const SORTS = {
   newest: 'c.created_at DESC, c.id DESC',
@@ -8,6 +9,8 @@ const SORTS = {
   priority: `CASE c.priority WHEN 'emergency' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, c.created_at DESC`,
   due: 'c.due_at ASC NULLS LAST, c.id',
   updated: 'c.status_changed_at DESC, c.id DESC',
+  activity: 'c.last_activity_at DESC, c.id DESC',
+  escalation: 'c.escalation_level DESC, c.last_activity_at DESC',
 };
 
 const TERMINAL_SQL = `(${TERMINAL_STATUSES.map((status) => `'${status}'`).join(', ')})`;
@@ -17,7 +20,8 @@ const TERMINAL_SQL = `(${TERMINAL_STATUSES.map((status) => `'${status}'`).join('
  * with the caller's scope always applied server-side.
  *
  * @param {{
- *   scope: { studentId?: number, staffId?: number, staffView?: 'assigned'|'in_progress'|'active'|'completed' },
+ *   scope: { studentId?: number, staffId?: number, staffView?: 'assigned'|'in_progress'|'active'|'completed',
+ *            access?: import('../access/scope.js').Scope },
  *   filters: { search?, status?: string[], group?, priority?: string[], categoryId?, problemId?, staffId?,
  *              hostelId?, blockId?, roomId?, from?, to?, overdue?: boolean, unassigned?: boolean },
  *   sort?: keyof SORTS, limit: number, offset: number
@@ -46,6 +50,10 @@ export async function listComplaints({ scope = {}, filters = {}, sort = 'newest'
     where.push(views[scope.staffView] ?? views.active);
   }
 
+  // Management scope (warden hostels, estate-manager departments, supervisor's complaints).
+  const accessSql = complaintScopeSql(scope.access, add);
+  if (accessSql) where.push(accessSql);
+
   // ── Filters ──
   const statuses = new Set(filters.status ?? []);
   if (filters.group && FILTER_GROUPS[filters.group]) {
@@ -66,6 +74,14 @@ export async function listComplaints({ scope = {}, filters = {}, sort = 'newest'
   if (filters.hostelId) where.push(`h.id = ${add(filters.hostelId)}`);
   if (filters.blockId) where.push(`b.id = ${add(filters.blockId)}`);
   if (filters.roomId) where.push(`r.id = ${add(filters.roomId)}`);
+  if (filters.departmentId) where.push(`c.department_id = ${add(filters.departmentId)}`);
+  if (filters.supervisorId) where.push(`c.supervisor_id = ${add(filters.supervisorId)}`);
+  if (filters.stateClassificationId) where.push(`c.state_classification_id = ${add(filters.stateClassificationId)}`);
+  if (filters.escalated) where.push('c.escalation_level > 0');
+  if (filters.reopened) where.push('c.reopen_count > 0');
+  if (filters.noSupervisor) where.push('c.supervisor_id IS NULL');
+  if (filters.maintenanceOnly) where.push('(d.id IS NULL OR d.is_maintenance)');
+  if (filters.departmentKind?.length) where.push(`d.kind = ANY(${add(filters.departmentKind)}::text[])`);
   if (filters.from) where.push(`c.created_at >= ${add(filters.from)}::date`);
   if (filters.to) where.push(`c.created_at < ${add(filters.to)}::date + 1`);
   if (filters.overdue) where.push(`c.due_at < now() AND c.status NOT IN ${TERMINAL_SQL}`);
@@ -88,7 +104,9 @@ export async function listComplaints({ scope = {}, filters = {}, sort = 'newest'
             h.id AS hostel_id, h.name AS hostel_name, h.code AS hostel_code,
             b.id AS block_id, b.name AS block_name, b.code AS block_code,
             r.id AS room_id, r.room_number,
-            ca.staff_id, stu.full_name AS staff_name, ca.assigned_at
+            ca.staff_id, stu.full_name AS staff_name, ca.assigned_at,
+            c.department_id, d.name AS department_name, c.supervisor_id, spu.full_name AS supervisor_name,
+            c.escalation_level, c.last_activity_at, c.last_reopened_at, c.state_classification_name
             ${myCompleted},
             count(*) OVER () AS total_count
        FROM complaints c
@@ -100,6 +118,8 @@ export async function listComplaints({ scope = {}, filters = {}, sort = 'newest'
        JOIN hostels h  ON h.id = b.hostel_id
        LEFT JOIN complaint_assignments ca ON ca.complaint_id = c.id AND ca.ended_at IS NULL
        LEFT JOIN users stu ON stu.id = ca.staff_id
+       LEFT JOIN departments d ON d.id = c.department_id
+       LEFT JOIN users spu ON spu.id = c.supervisor_id
       WHERE ${where.join(' AND ')}
       ORDER BY ${SORTS[sort] ?? SORTS.newest}
       LIMIT ${add(limit)} OFFSET ${add(offset)}`,

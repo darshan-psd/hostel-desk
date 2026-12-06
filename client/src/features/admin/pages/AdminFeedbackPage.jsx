@@ -29,7 +29,7 @@ export default function AdminFeedbackPage() {
       <PageHeader title="Student feedback" description="Ratings and comments students leave after their complaints are resolved." />
       <FilterBar className="mb-4" onClear={clear} activeCount={activeCount}>
         <FilterSelect label="Rating" allLabel="All ratings" value={filters.rating} onChange={(rating) => update({ rating })} options={[5, 4, 3, 2, 1].map((value) => ({ value, label: `${value} star${value > 1 ? 's' : ''}` }))} />
-        <FilterSelect label="Staff" value={filters.staffId} onChange={(staffId) => update({ staffId })} options={toOptions(lookups.data?.staff, (s) => s.fullName)} />
+        <FilterSelect label="Staff" allLabel="All staff" value={filters.staffId} onChange={(staffId) => update({ staffId })} options={toOptions(lookups.data?.staff, (s) => s.fullName)} />
         <FilterSelect label="Hostel" value={filters.hostelId} onChange={(hostelId) => update({ hostelId })} options={toOptions(lookups.data?.hostels)} />
         <DateInput label="From" value={filters.from} onChange={(from) => update({ from })} />
         <DateInput label="To" value={filters.to} onChange={(to) => update({ to })} />

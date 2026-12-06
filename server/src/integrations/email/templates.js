@@ -1,4 +1,5 @@
 import { env } from '../../config/env.js';
+import { formatInstitutionDateTime } from '../../utils/time.js';
 
 const escapeHtml = (value) =>
   String(value ?? '')
@@ -89,11 +90,79 @@ export function renderNotificationEmail(row) {
     };
   }
 
+  if (SUBMISSION_TYPES.has(row.type)) return renderSubmissionEmail(row, data, url);
+
   // Generic notification email.
   return {
     to: row.destination,
     subject: row.title,
     text: `Hi ${row.full_name},\n\n${row.message}\n\nOpen: ${url}`,
     html: layout({ heading: row.title, intro: row.message, buttonLabel: 'Open DSU Help Desk', url }),
+  };
+}
+
+const SUBMISSION_TYPES = new Set(['complaint.new', 'complaint.high_priority', 'complaint.emergency']);
+
+/**
+ * "New Hostel Complaint" email to the Admin / Hostel Coordinator, Warden(s),
+ * Estate Manager(s) and the routed Supervisor. Subject and body follow the
+ * institution's agreed format.
+ */
+function renderSubmissionEmail(row, data, url) {
+  const priority = PRIORITY_LABELS[data.priority] ?? data.priority ?? '';
+  const submittedOn = data.submittedAt ? formatInstitutionDateTime(data.submittedAt) : '';
+  const category = data.category ?? 'Complaint';
+  const subject = `New Hostel Complaint | ${data.ticketId} | ${category}`;
+  const details = [
+    ['Complaint Token', data.ticketId],
+    ['Student Name', data.studentName],
+    ['Registration Number', data.registerNumber],
+    ['Hostel', data.hostel],
+    ['Block', data.block],
+    ['Room Number', data.roomNumber],
+    ['Category', category],
+    ...(data.stateClassification ? [['State/Menu Section', data.stateClassification]] : []),
+    ...(data.title ? [['Subcategory', data.title]] : []),
+    ['Priority', priority],
+    ['Submitted On', submittedOn],
+  ];
+  const text = [
+    'Dear Sir/Madam,',
+    '',
+    'A new hostel complaint has been registered.',
+    '',
+    ...details.map(([label, value]) => `${label}: ${value ?? ''}`),
+    '',
+    'Complaint Description:',
+    data.description || data.title || '-',
+    '',
+    'Please review the complaint through the Hostel Help Desk portal.',
+    url,
+    '',
+    'Regards,',
+    'Hostel Help Desk System',
+  ].join('\n');
+  return {
+    to: row.destination,
+    subject,
+    text,
+    html: layout({
+      heading: 'A new hostel complaint has been registered',
+      intro: 'Dear Sir/Madam, please review the complaint through the Hostel Help Desk portal.',
+      rows: [
+        ...details.map(([label, value]) => [
+          label,
+          label === 'Complaint Token'
+            ? `<span style="font-family:Menlo,Consolas,monospace">${escapeHtml(value)}</span>`
+            : label === 'Priority'
+              ? `<span style="color:${PRIORITY_COLOURS[data.priority] ?? '#0f172a'}">${escapeHtml(value)}</span>`
+              : escapeHtml(value),
+        ]),
+        ['Description', `<span style="font-weight:400">${escapeHtml(data.description || data.title || '-')}</span>`],
+      ],
+      note: 'Regards, Hostel Help Desk System',
+      buttonLabel: 'Review complaint',
+      url,
+    }),
   };
 }

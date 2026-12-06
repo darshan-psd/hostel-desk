@@ -15,14 +15,25 @@ const DOT = {
   red: 'bg-red-500 ring-red-100',
   rose: 'bg-rose-500 ring-rose-100',
   gray: 'bg-slate-400 ring-slate-100',
+  emerald: 'bg-green-600 ring-green-100',
+  slate: 'bg-slate-600 ring-slate-200',
 };
 
-/** Every status change, oldest first, with who made it and any note. */
+/** Events that are not status changes (forwarding, escalation, supervisor routing) keep the status colour but show their own label. */
+const EVENT_TONES = { escalated: 'orange', forwarded: 'indigo', supervisor_assigned: 'indigo', reopened: 'rose' };
+
+/** Every status change and event (forwarding, escalation, reopening…), oldest first, with who and any note. */
 export default function ComplaintTimeline({ entries }) {
   return (
     <ol className="relative space-y-5">
       {entries.map((entry, index) => {
-        const meta = COMPLAINT_STATUS[entry.toStatus] ?? { label: entry.toStatus, tone: 'gray' };
+        const status = COMPLAINT_STATUS[entry.toStatus] ?? { label: entry.toStatus, tone: 'gray' };
+        const isEvent = entry.fromStatus === entry.toStatus && entry.event && entry.event !== 'status_changed';
+        const meta = {
+          label: entry.eventLabel && (isEvent || ['reopened', 'auto_closed', 'student_confirmed', 'work_verified'].includes(entry.event)) ? entry.eventLabel : status.label,
+          tone: EVENT_TONES[entry.event] ?? status.tone,
+        };
+        const reopenNumber = entry.event === 'reopened' ? entry.metadata?.reopenNumber : null;
         const last = index === entries.length - 1;
         return (
           <li key={entry.id} className="relative flex gap-3.5">
@@ -30,7 +41,11 @@ export default function ComplaintTimeline({ entries }) {
             <span className={cn('relative mt-1.5 size-[11px] shrink-0 rounded-full ring-4', DOT[meta.tone] ?? DOT.gray)} aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                <p className={cn('text-sm font-semibold', last ? 'text-slate-900' : 'text-slate-700')}>{meta.label}</p>
+                <p className={cn('text-sm font-semibold', last ? 'text-slate-900' : 'text-slate-700')}>
+                  {meta.label}
+                  {reopenNumber ? ` (#${reopenNumber})` : ''}
+                  {entry.event === 'escalated' && entry.metadata?.level ? ` · level ${entry.metadata.level}` : ''}
+                </p>
                 <time className="text-xs text-slate-400" dateTime={entry.createdAt} title={formatDateTime(entry.createdAt)}>
                   {formatRelative(entry.createdAt)}
                 </time>

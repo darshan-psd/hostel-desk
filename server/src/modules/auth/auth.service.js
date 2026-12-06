@@ -52,15 +52,30 @@ export async function startSession(user, meta, db = pool) {
 
 // ─── Sign in / out ──────────────────────────────────────────────────────────
 
+const INACTIVE_STUDENT_MESSAGES = {
+  deactivated:
+    'Your student account has been deactivated (for example after graduation or leaving the hostel). Your complaint history is kept. Contact the hostel office if this is a mistake.',
+  suspended: 'Your student account is suspended. Please contact the hostel office.',
+  inactive: 'Your student account is inactive. Please contact the hostel office.',
+};
+
+function logAttempt(entry, meta) {
+  authRepository
+    .recordLoginAttempt({ ...entry, ip: meta.ip, userAgent: meta.userAgent })
+    .catch((err) => logger.warn('Could not record sign-in attempt', err));
+}
+
 export async function login({ identifier, password }, meta) {
   const candidate = await usersRepository.findLoginCandidate(identifier);
 
   if (!candidate) {
     await equaliseLoginTiming(password);
+    logAttempt({ identifier, success: false, reason: 'unknown_identifier' }, meta);
     throw invalidCredentials();
   }
 
   if (candidate.locked_until && new Date(candidate.locked_until) > new Date()) {
+    logAttempt({ userId: candidate.id, identifier, success: false, reason: 'locked' }, meta);
     throw lockedError(candidate.locked_until);
   }
 
@@ -70,6 +85,7 @@ export async function login({ identifier, password }, meta) {
       maxAttempts: env.LOGIN_MAX_ATTEMPTS,
       lockMinutes: env.LOGIN_LOCK_MINUTES,
     });
+    logAttempt({ userId: candidate.id, identifier, success: false, reason: 'bad_password' }, meta);
     if (result?.locked_until && new Date(result.locked_until) > new Date()) {
       throw lockedError(result.locked_until);
     }
@@ -78,10 +94,13 @@ export async function login({ identifier, password }, meta) {
 
   // Only reveal account status once the password is proven correct.
   if (!candidate.is_active) {
-    throw ApiError.forbidden('Your account has been deactivated. Please contact the hostel office.', 'ACCOUNT_DISABLED');
+    logAttempt({ userId: candidate.id, identifier, success: false, reason: 'inactive' }, meta);
+    const studentMessage = INACTIVE_STUDENT_MESSAGES[candidate.student_account_status];
+    throw ApiError.forbidden(studentMessage ?? 'Your account has been deactivated. Please contact the hostel office.', 'ACCOUNT_DISABLED');
   }
 
   await usersRepository.recordSuccessfulLogin(candidate.id);
+  logAttempt({ userId: candidate.id, identifier, success: true }, meta);
   authRepository.pruneStaleSessions(candidate.id).catch((err) => logger.warn('Session pruning failed', err));
 
   return startSession(candidate, meta);

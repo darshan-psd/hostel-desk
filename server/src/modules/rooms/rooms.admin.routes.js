@@ -1,7 +1,6 @@
 import { Router } from 'express';
-import { z } from 'zod';
 import { validate } from '../../middleware/validate.js';
-import { idParamSchema, optionalId, paginationSchema } from '../../utils/validators.js';
+import { idParamSchema } from '../../utils/validators.js';
 import * as controller from './rooms.admin.controller.js';
 import {
   assignStudentSchema,
@@ -19,13 +18,7 @@ const router = Router();
 const byId = validate({ params: idParamSchema });
 const body = (schema) => validate({ body: schema });
 
-const listStudentsSchema = z.object({
-  ...paginationSchema,
-  search: z.string().trim().max(100).optional(),
-  hostelId: optionalId,
-  blockId: optionalId,
-  roomStatus: z.enum(['assigned', 'unassigned']).optional(),
-});
+// GET /students and /students/:id live in the management module (scope + lifecycle aware).
 
 router.get('/rooms', validate({ query: listRoomsSchema }), controller.list);
 router.post('/rooms', body(createRoomSchema), controller.create);
@@ -36,8 +29,6 @@ router.post('/rooms/:id/students', byId, body(assignStudentSchema), controller.a
 router.post('/rooms/:id/qr/regenerate', byId, controller.regenerateQr);
 router.post('/rooms/:id/qr/status', byId, body(qrStatusSchema), controller.setQrStatus);
 
-router.get('/students', validate({ query: listStudentsSchema }), controller.listStudents);
-router.get('/students/:id', byId, controller.showStudent);
 router.post('/students/:id/transfer', byId, body(transferSchema), controller.transferStudent);
 router.post('/students/:id/vacate', byId, body(vacateSchema), controller.vacateStudent);
 

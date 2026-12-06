@@ -1,6 +1,6 @@
 import { env } from '../../config/env.js';
 import { withTransaction } from '../../config/db.js';
-import { COMPLAINT_STATUS, PRIORITIES, STATUS_GROUPS } from '../../constants/complaints.js';
+import { COMPLAINT_STATUS, PRIORITIES, STATUS_GROUPS, TICKET_PREFIX } from '../../constants/complaints.js';
 import { ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { ALLOWED_IMAGE_TYPES } from '../../utils/imageTypes.js';
@@ -10,14 +10,19 @@ import * as notifications from '../notifications/notifications.service.js';
 import * as roomsRepository from '../rooms/rooms.repository.js';
 import { getMaxComplaintImages, getSlaHours } from '../settings/settings.service.js';
 import { getUserProfile } from '../users/users.service.js';
+import { zonedParts } from '../../utils/time.js';
+import { pool } from '../../config/db.js';
+import { checkLimitAfterSubmission } from '../complaint-limits/complaintLimits.service.js';
+import { routeNewComplaint } from './routing.js';
 import { loadComplaintDetail } from './complaintDetail.js';
 import { discardImages, inspectImages, storeImages } from './complaintImages.js';
 import * as complaintsRepository from './complaints.repository.js';
 import { listComplaints } from './complaints.query.js';
 import { complaintTitle, toComplaintSummary, toListItem } from './complaints.mapper.js';
 
+/** Complaint token, e.g. HHD-2026-000001. Sequence numbers come from an atomic per-year counter. */
 export function formatTicketId(year, sequence) {
-  return `HMD-${year}-${String(sequence).padStart(5, '0')}`;
+  return `${TICKET_PREFIX}-${year}-${String(sequence).padStart(6, '0')}`;
 }
 
 const noRoom = () =>
@@ -28,9 +33,20 @@ const noRoom = () =>
 
 // ─── Form options ───────────────────────────────────────────────────────────
 
-export async function getComplaintFormOptions() {
+export async function getComplaintFormOptions(studentId) {
+  // Tell the form up front if an admin has restricted this student (only emergencies are accepted).
+  const restriction = studentId
+    ? (await pool.query('SELECT complaint_restricted, complaint_restriction_reason FROM students WHERE user_id = $1', [studentId])).rows[0]
+    : null;
   return {
+    restriction: { restricted: restriction?.complaint_restricted ?? false, reason: restriction?.complaint_restriction_reason ?? null },
     categories: await categoriesRepository.listActiveCatalogue(),
+    stateClassifications: (await categoriesRepository.listActiveStateClassifications()).map((row) => ({
+      id: row.id,
+      code: row.code,
+      name: row.name,
+      description: row.description,
+    })),
     priorities: PRIORITIES,
     uploads: {
       maxImages: await getMaxComplaintImages(),
@@ -63,25 +79,62 @@ async function resolveProblem(categoryId, problemId, customProblem) {
   return { category, problem, customProblem: problem.is_other ? customProblem : null };
 }
 
+/** Food (and any category configured for it) needs the mess / regional menu section. */
+async function resolveStateClassification(category, stateClassificationId) {
+  if (!category.requires_state_classification) return null;
+  if (!stateClassificationId) {
+    throw ApiError.validation('Choose the mess / menu section.', {
+      stateClassificationId: 'Choose the mess or regional menu section (e.g. Tamil Nadu, Andhra Pradesh, Kerala)',
+    });
+  }
+  const classification = await categoriesRepository.findActiveStateClassification(stateClassificationId);
+  if (!classification) {
+    throw ApiError.validation('Choose an available menu section.', { stateClassificationId: 'This menu section is not available' });
+  }
+  return classification;
+}
+
+/** Account status, and an admin-approved complaint restriction (emergencies always allowed). */
+async function assertStudentMayComplain(studentId, priority) {
+  const { rows } = await pool.query(
+    `SELECT s.account_status, s.complaint_restricted, s.complaint_restriction_reason, u.is_active
+       FROM students s JOIN users u ON u.id = s.user_id WHERE s.user_id = $1`,
+    [studentId],
+  );
+  const student = rows[0];
+  if (!student || !student.is_active || student.account_status !== 'active') {
+    throw ApiError.forbidden('Your account is not active, so new complaints cannot be submitted. Please contact the hostel office.', 'ACCOUNT_DISABLED');
+  }
+  if (student.complaint_restricted && priority !== 'emergency') {
+    throw ApiError.forbidden(
+      'New complaints from your account are temporarily restricted by the hostel office. Emergencies can still be reported (choose Emergency priority), or contact the hostel office directly.',
+      'COMPLAINTS_RESTRICTED',
+    );
+  }
+}
+
 /**
  * Create a complaint for the signed-in student. Room and student come from the
  * account, never from the request. Photos are written to private storage first
  * and removed again if the database transaction fails.
  */
 export async function createStudentComplaint(user, input, files = []) {
+  await assertStudentMayComplain(user.id, input.priority);
   const images = inspectImages(files, await getMaxComplaintImages());
 
   const assignment = await roomsRepository.findCurrentAssignment(user.id);
   if (!assignment) throw noRoom();
 
   const { category, problem, customProblem } = await resolveProblem(input.categoryId, input.problemId, input.customProblem);
+  const classification = await resolveStateClassification(category, input.stateClassificationId);
+  const route = await routeNewComplaint(category);
   const slaHours = (await getSlaHours())[input.priority];
   const dueAt = new Date(Date.now() + slaHours * 3600_000);
 
   const saved = await storeImages(images);
   try {
     const complaintId = await withTransaction(async (client) => {
-      const year = new Date().getFullYear();
+      const { year } = zonedParts();
       const ticketId = formatTicketId(year, await complaintsRepository.nextTicketNumber(year, client));
       const created = await complaintsRepository.insertComplaint(
         {
@@ -96,13 +149,39 @@ export async function createStudentComplaint(user, input, files = []) {
           description: input.description,
           priority: input.priority,
           dueAt,
+          departmentId: route.departmentId,
+          supervisorId: route.supervisorId,
+          stateClassificationId: classification?.id ?? null,
+          stateClassificationName: classification?.name ?? null,
         },
         client,
       );
       await complaintsRepository.insertStatusHistory(
-        { complaintId: created.id, toStatus: COMPLAINT_STATUS.SUBMITTED, changedBy: user.id, actorRole: ROLES.STUDENT },
+        {
+          complaintId: created.id,
+          toStatus: COMPLAINT_STATUS.SUBMITTED,
+          changedBy: user.id,
+          actorRole: ROLES.STUDENT,
+          event: 'submitted',
+          metadata: { departmentId: route.departmentId, supervisorId: route.supervisorId },
+        },
         client,
       );
+      if (route.supervisorId) {
+        await complaintsRepository.insertStatusHistory(
+          {
+            complaintId: created.id,
+            fromStatus: COMPLAINT_STATUS.SUBMITTED,
+            toStatus: COMPLAINT_STATUS.SUBMITTED,
+            changedBy: null,
+            actorRole: 'system',
+            event: 'supervisor_assigned',
+            note: `Routed to ${route.departmentName}`,
+            metadata: { departmentId: route.departmentId, supervisorId: route.supervisorId },
+          },
+          client,
+        );
+      }
       await complaintsRepository.insertImages(
         saved.map((image) => ({ ...image, complaintId: created.id, uploadedBy: user.id, kind: 'complaint' })),
         client,
@@ -117,10 +196,13 @@ export async function createStudentComplaint(user, input, files = []) {
           title: customProblem || problem.title,
           studentId: user.id,
           priority: input.priority,
+          category: category.name,
+          description: input.description,
         },
-        studentName: student.fullName,
-        location: context.location,
+        context: { ...context, studentName: student.fullName },
       });
+      // Complaint-limit monitoring: never blocks; alerts management once per period when exceeded.
+      await checkLimitAfterSubmission(client, user.id, context);
       return created.id;
     });
 
@@ -167,7 +249,16 @@ export async function getStudentDashboard(studentId) {
   for (const row of statusRows) byStatus[row.status] = row.total;
   const sum = (statuses) => statuses.reduce((total, status) => total + byStatus[status], 0);
 
+  const restriction = await pool.query(
+    'SELECT complaint_restricted, complaint_restriction_reason, account_status FROM students WHERE user_id = $1',
+    [studentId],
+  );
   return {
+    account: {
+      status: restriction.rows[0]?.account_status ?? 'active',
+      complaintRestricted: restriction.rows[0]?.complaint_restricted ?? false,
+      restrictionReason: restriction.rows[0]?.complaint_restriction_reason ?? null,
+    },
     counts: {
       total: Object.values(byStatus).reduce((a, b) => a + b, 0),
       pending: sum(STATUS_GROUPS.pending),

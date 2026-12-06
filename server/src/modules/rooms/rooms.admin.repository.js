@@ -1,7 +1,8 @@
 import { pool } from '../../config/db.js';
+import { SQL } from '../../constants/complaints.js';
 import { likePattern } from '../../utils/request.js';
 
-const OPEN = `c.status NOT IN ('resolved', 'rejected', 'cancelled') AND c.deleted_at IS NULL`;
+const OPEN = `${SQL.OPEN('c')} AND c.deleted_at IS NULL`;
 
 const ROOM_SELECT = `
   SELECT r.id, r.room_number, r.capacity, r.notes, r.is_active, r.created_at, r.floor_id, r.block_id,

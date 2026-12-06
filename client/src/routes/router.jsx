@@ -1,6 +1,6 @@
 import { lazy } from 'react';
 import { createBrowserRouter } from 'react-router-dom';
-import { ROLES } from '@/constants/roles.js';
+import { ROLES, portalOf } from '@/constants/roles.js';
 import ForbiddenPage from '@/features/errors/ForbiddenPage.jsx';
 import NotFoundPage from '@/features/errors/NotFoundPage.jsx';
 import AuthLayout from '@/layouts/AuthLayout.jsx';
@@ -49,6 +49,16 @@ const AdminFeedbackPage = page(() => import('@/features/admin/pages/AdminFeedbac
 const ReportsPage = page(() => import('@/features/admin/pages/ReportsPage.jsx'));
 const AuditLogsPage = page(() => import('@/features/admin/pages/AuditLogsPage.jsx'));
 const SettingsPage = page(() => import('@/features/admin/pages/SettingsPage.jsx'));
+const UsersPage = page(() => import('@/features/admin/pages/UsersPage.jsx'));
+const DepartmentsPage = page(() => import('@/features/admin/pages/DepartmentsPage.jsx'));
+const MonthlyReportsPage = page(() => import('@/features/admin/pages/MonthlyReportsPage.jsx'));
+const EmailOutboxPage = page(() => import('@/features/admin/pages/EmailOutboxPage.jsx'));
+const DeactivationRequestsPage = page(() => import('@/features/admin/pages/DeactivationRequestsPage.jsx'));
+const LoginActivityPage = page(() => import('@/features/admin/pages/LoginActivityPage.jsx'));
+
+// Warden / Estate Manager / Supervisor (shared complaint console, scoped by the server)
+const ManageDashboard = page(() => import('@/features/manage/pages/ManageDashboard.jsx'));
+const ComplaintLimitsPage = page(() => import('@/features/manage/pages/ComplaintLimitsPage.jsx'));
 
 // Staff
 const StaffDashboard = page(() => import('@/features/staff/pages/StaffDashboard.jsx'));
@@ -56,7 +66,7 @@ const StaffComplaintsPage = page(() => import('@/features/staff/pages/StaffCompl
 const StaffComplaintDetailPage = page(() => import('@/features/staff/pages/StaffComplaintDetailPage.jsx'));
 
 const portal = (role, children) => ({
-  path: role,
+  path: portalOf(role),
   element: <ProtectedRoute roles={[role]} />,
   children: [{ element: <DashboardLayout role={role} />, children }],
 });
@@ -128,6 +138,40 @@ export const router = createBrowserRouter([
     { path: 'reports', element: <ReportsPage /> },
     { path: 'audit-logs', element: <AuditLogsPage /> },
     { path: 'settings', element: <SettingsPage /> },
+    { path: 'users', element: <UsersPage /> },
+    { path: 'departments', element: <DepartmentsPage /> },
+    { path: 'complaint-limits', element: <ComplaintLimitsPage /> },
+    { path: 'monthly-reports', element: <MonthlyReportsPage /> },
+    { path: 'email-outbox', element: <EmailOutboxPage /> },
+    { path: 'deactivation-requests', element: <DeactivationRequestsPage /> },
+    { path: 'login-activity', element: <LoginActivityPage /> },
+    { path: 'notifications', element: <NotificationsPage /> },
+    { path: 'profile', element: <ProfilePage /> },
+  ]),
+
+  portal(ROLES.WARDEN, [
+    { index: true, element: <ManageDashboard /> },
+    { path: 'complaints', element: <AdminComplaintsPage /> },
+    { path: 'complaints/:id', element: <AdminComplaintDetailPage /> },
+    { path: 'students', element: <StudentsPage /> },
+    { path: 'students/:id', element: <StudentDetailPage /> },
+    { path: 'complaint-limits', element: <ComplaintLimitsPage /> },
+    { path: 'notifications', element: <NotificationsPage /> },
+    { path: 'profile', element: <ProfilePage /> },
+  ]),
+
+  portal(ROLES.ESTATE_MANAGER, [
+    { index: true, element: <ManageDashboard /> },
+    { path: 'complaints', element: <AdminComplaintsPage /> },
+    { path: 'complaints/:id', element: <AdminComplaintDetailPage /> },
+    { path: 'notifications', element: <NotificationsPage /> },
+    { path: 'profile', element: <ProfilePage /> },
+  ]),
+
+  portal(ROLES.SUPERVISOR, [
+    { index: true, element: <ManageDashboard /> },
+    { path: 'complaints', element: <AdminComplaintsPage /> },
+    { path: 'complaints/:id', element: <AdminComplaintDetailPage /> },
     { path: 'notifications', element: <NotificationsPage /> },
     { path: 'profile', element: <ProfilePage /> },
   ]),

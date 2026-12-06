@@ -2,8 +2,9 @@ import { pageMeta, pagination } from '../../utils/request.js';
 import * as auditRepository from './audit.repository.js';
 
 /**
- * Record an important admin action. Call it with the same transaction client as
- * the change itself, so the log entry exists exactly when the change does.
+ * Record an important action by any management user (admin, warden, estate
+ * manager, supervisor). Call it with the same transaction client as the change
+ * itself, so the log entry exists exactly when the change does.
  *
  * @param {import('pg').PoolClient} db
  * @param {{ id: number, fullName: string, ip?: string, userAgent?: string }} actor
@@ -12,7 +13,7 @@ import * as auditRepository from './audit.repository.js';
  */
 export async function recordAdminAction(db, actor, entry) {
   await auditRepository.insertAuditLog(
-    { ...entry, adminId: actor.id, adminName: actor.fullName, ip: actor.ip, userAgent: actor.userAgent },
+    { ...entry, adminId: actor.id, adminName: actor.fullName, actorRole: actor.role ?? 'admin', ip: actor.ip, userAgent: actor.userAgent },
     db,
   );
 }
@@ -40,6 +41,7 @@ export async function listAuditLogs(query) {
     items: rows.map((row) => ({
       id: row.id,
       admin: { id: row.admin_id, name: row.admin_name },
+      actorRole: row.actor_role,
       action: row.action,
       entityType: row.entity_type,
       entityId: row.entity_id,

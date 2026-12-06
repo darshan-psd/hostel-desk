@@ -2,6 +2,63 @@
 
 Tracks every requirement from the project brief. ✅ done · ⚠️ done with a noted limitation
 
+## Upgrade: six roles, workflow, reporting (started 2026-12-05)
+
+Brief: "MASTER DEVELOPMENT PROMPT — Hostel Help Desk — Complete System Upgrade". Plan in [PLAN.md](PLAN.md); checklist in [CHECKLIST.md](CHECKLIST.md).
+
+| Upgrade phase | Scope | Status |
+|---|---|---|
+| U1 | Audit + plan ([PLAN.md](PLAN.md), [CHECKLIST.md](CHECKLIST.md)) | ✅ |
+| U2 | Six roles + RBAC (scope middleware, 401/403/404, audit actor role), portals `/warden` `/estate` `/supervisor`, role navigation | ✅ |
+| U3 | Lifecycle incl. Pending Verification → Resolved → Verified → Closed, Reopened; forward, escalate; HHD-YYYY-NNNNNN tokens; timeline events | ✅ |
+| U4 | Departments, Food (TN/AP/KL), Laundry, Civil, Safety categories + routing; admin Departments page; category → department mapping | ✅ |
+| U5 | Submission email (agreed format) to Admin/Warden/Estate Manager (+ supervisor), event toggles, outbox retry, dedupe, missing-recipient alert; Email Outbox page | ✅ |
+| U6 | Reopen with same token, cycles, photos, window; student reopen dialog + reopen history card | ✅ |
+| U7 | Student lifecycle (deactivate/reactivate/bulk/recommend/graduation check); lifecycle card, bulk dialog, Deactivation Requests page | ✅ |
+| U8 | Complaint limit monitoring (alerts, review, CSV, admin-only restriction); Complaint Limits page (admin + warden) | ✅ |
+| U9 | Monthly reports (event-based metrics, PDF/CSV, schedule, email batches, history); Monthly Reports page | ✅ |
+| U10 | Role dashboards (`/api/manage/dashboard`, ManageDashboard, admin attention strip) | ✅ |
+| U11–13 | Migration 004 (applied to the dev DB after a backup), seeds for 6 roles, `/api/manage`, login-attempt log + page, masked logs, placeholder-only `.env.example` | ✅ |
+| U14 | Settings (closing/reopen, limits incl. hostel/block rules, report schedule, email events, lifecycle, specializations); Management Users page; student Food section picker and confirm button | ✅ browser-checked 2026-12-06 (see below) |
+| U15 | Tests: **114 passing** (85 existing, updated for the new behaviour, + 29 in `six-roles.test.js`); client build + lint clean | ✅ |
+| U16 | Docs: [docs/API.md](docs/API.md), [docs/DATABASE.md](docs/DATABASE.md), README, MEMORY.md, `.env.example` | ✅ |
+
+**Browser walkthrough (2026-12-06).** Headless Chrome against the built client and a `_test` database (console email transport, so no real mail was sent):
+- Signed in as admin, warden, estate manager, supervisor, staff and student, and opened every page of each portal at desktop width (1366 px) and phone width (390 px). There were no page errors, no failed API calls and no sideways scrolling. The only console messages were the expected 401s from the session check on the sign-in page.
+- One Food complaint went through the whole lifecycle in the UI:
+  - submit with a TN/AP/KL section (token `HHD-2026-000001`)
+  - the warden sees it; the Food supervisor assigns the cook (only Food staff are offered)
+  - the cook accepts, starts and completes the work
+  - the supervisor verifies → Resolved; the student confirms → Verified; the admin closes → Closed
+  - the student reopens with a photo: same token, "Reopened ×1", reopen history with the photo
+- Email outbox: the submission email went to the 3 admins, the hostel's warden, the estate manager and the supervisor. The reopen email also reached the previous staff member.
+- Admin: created a warden with a hostel scope (a temporary password is shown; the first sign-in goes to change-password). Generated a report for the current month: the figures match the run above, PDF and CSV downloaded, and the email was queued for 3 recipients.
+- Fixed along the way:
+  - the Monthly Reports form overflowed at desktop width
+  - "All hostel" / "All category" filter labels (now plural)
+  - staff screens still said "the hostel office will review" (the supervisor verifies now)
+  - a reopened complaint's progress bar showed every step as done
+  - a report test that failed every evening after 18:30 UTC because it used the UTC date instead of the Asia/Kolkata one
+
+**Second browser pass (2026-12-06).** 32 scripted checks, all passing. They cover:
+- departments and food sections (a new section appears on the student form)
+- report recipients: add, edit and remove
+- complaint-limit settings, review, restrict and lift, including what the warden and the student see
+- warden recommendations: a warden cannot recommend outside their hostel; the admin approves or rejects; a deactivated student cannot sign in; reactivation; the lifecycle history
+- bulk deactivation: preview, a confirm button that stays disabled until the box is ticked, and only the selected student deactivated
+- email outbox: retry one, and retry all
+
+Fixed: a restricted student was not told until a submission failed. `GET /api/student/complaint-options` now returns `restriction`, and the Raise Complaint page and the student dashboard show a notice (test added).
+
+**Still open for the upgrade:**
+- Real SMTP delivery was re-tested on 2026-12-06: `npm run email:test` was accepted by Gmail SMTP. Run it again after rotating the app password.
+- Real wardens, estate managers and supervisors must be created and each department given a default supervisor before go-live. Until then, submission emails reach admins only, and admins get a missing-recipient alert.
+- Rotate the Gmail app password that was in `server/.env.example`.
+
+---
+
+## Original build
+
 | Phase | Scope | Status |
 |-------|-------|--------|
 | 1 | Project foundation | ✅ |
@@ -12,17 +69,19 @@ Tracks every requirement from the project brief. ✅ done · ⚠️ done with a 
 | 6 | Hostel, block, floor, room, room-assignment and QR management | ✅ |
 | 7 | Notifications (all roles), feedback, reopening | ✅ |
 | 8 | Reports, analytics, audit logs, integration | ✅ |
+| + | After the brief: hostel-level QR codes, real email (SMTP) and assignment emails | ✅ (see [Additions after the brief](#additions-after-the-brief)) |
 
 **Verification.**
-- 72 API integration tests (`npm test`) cover:
-  - auth
-  - registration
-  - the full complaint lifecycle
-  - role boundaries
-  - admin management
-  - QR codes
-  - settings, reports and audit logs
+- 83 API integration tests in 6 files (`npm test`) cover:
+  - auth (17)
+  - registration (21)
+  - the full complaint lifecycle and role boundaries (13)
+  - student complaints and uploads (13)
+  - admin management, QR codes, settings, reports and audit logs (15)
+  - assignment emails and the delivery worker (4)
 - Browser checks drove the whole lifecycle across all three portals, plus every admin page, with no console errors.
+
+> **Status on 2026-12-04:** all features are built. What remains is production hardening and some doc fixes. See [Open items](#open-items-as-of-2026-12-04).
 
 ---
 
@@ -113,7 +172,7 @@ Tracks every requirement from the project brief. ✅ done · ⚠️ done with a 
   - reopened
 - **Staff notifications:** assigned, reassigned (to or away from them), priority changed, admin remark, cancelled, rework requested and approved.
 - **Overdue monitor:** checks every 5 minutes (`OVERDUE_CHECK_MINUTES`) and alerts once per complaint. Changing the priority recalculates the deadline.
-- **Delivery channels:** `notification_deliveries` and the service layer are ready for email, SMS and WhatsApp senders.
+- **Delivery channels:** email is live for staff assignment and reassignment (see [Additions after the brief](#additions-after-the-brief)). SMS and WhatsApp can be added as more channels on `notification_deliveries`.
 - **Feedback:** rating 1–5 plus comments after resolution, editable; Feedback page for students; admin feedback page with a summary.
 - **Reopening:** requires a reason; it is stored in the status history, admins are notified, and admins can review and reassign.
 
@@ -161,4 +220,49 @@ Tracks every requirement from the project brief. ✅ done · ⚠️ done with a 
   - Staff remarks are visible to the student.
 - **Dev code on screen.** `DEV_SHOW_OTP=true` shows the registration code on screen in development. The API refuses to start in production with it on.
 - **Photo metadata.** Photos are capped by `system_settings.complaints.max_images`. ⚠️ EXIF metadata, including phone location, is not stripped yet; re-encode uploads before production.
-- **Email delivery.** ⚠️ Emails use the console transport. Configure a real provider in `integrations/email` before relying on password reset or registration codes in production.
+- **Email delivery.** `EMAIL_TRANSPORT=console` prints emails to the API log, which is the default for development. `EMAIL_TRANSPORT=smtp` sends real email using the `SMTP_*` settings in `server/.env`. Addresses on reserved domains such as `@example.com` are never sent; they are logged as skipped. ⚠️ Production still needs real SMTP credentials before password reset and registration codes can reach users.
+- **Assignment emails are queued, not sent inline.** The delivery row is written in the same transaction as the assignment, and a worker sends it after commit. A slow or failing mail server therefore never blocks or rolls back an admin action.
+
+---
+
+## Additions after the brief
+- **Hostel QR codes** (migration `003_hostel_qr_codes.sql`, added 2026-12-01):
+  - One active code per hostel, with a partial unique index on rows that are not revoked.
+  - Existing hostels got a code when the migration ran, and new hostels get one automatically.
+  - Students open `/register/h/:token`, then pick their block, floor and room.
+  - Room codes (`/register/r/:token`) still work and are managed from the room page.
+- **Real email delivery:**
+  - SMTP transport through nodemailer, checked at startup (`verifyEmailTransport`).
+  - `npm run email:test -- you@address` sends a test email.
+  - Comments in `.env.example` explain Gmail App Password setup.
+- **Assignment emails:**
+  - Notification types listed in `EMAIL_NOTIFICATION_TYPES` (`notifications.service.js`) are `complaint.assigned_to_you` and `complaint.reassigned_to_you`.
+  - Each queues a `notification_deliveries` row.
+- **Email delivery worker** (`jobs/emailDeliveryWorker.js`):
+  - Polls every `EMAIL_POLL_SECONDS` (default 5).
+  - Claims rows with `FOR UPDATE SKIP LOCKED`, so it is safe with more than one API process.
+  - Retries with a growing delay and marks a row `failed` after 5 attempts.
+  - Tested in `email-delivery.test.js`.
+- **DSU branding:** the client shows the Dhanalakshmi Srinivasan University crest (`client/public/dsu-logo.png`) and the product name "DSU Help Desk" on the login screen, sidebar, QR posters and print sheets.
+- **Admin team list:** `GET /api/admin/admins` (read-only) is shown on the Settings page.
+
+---
+
+## Open items (as of 2026-12-04)
+
+**Before production**
+- [ ] ⚠️ Strip photo EXIF data, including GPS location, by re-encoding uploads.
+- [ ] ⚠️ Configure real SMTP credentials. Password reset and registration codes depend on it.
+- [ ] Set `NODE_ENV=production`, a strong `JWT_ACCESS_SECRET`, `COOKIE_SECURE=true` and `TRUST_PROXY`, and keep `DEV_SHOW_OTP=false`. The API refuses to start otherwise.
+- [ ] Load the real college roster into `student_registry`, and real hostels, blocks and rooms instead of the demo seed.
+
+**Documentation that is out of date**
+- [ ] README says "72 tests across five files"; it is now 83 across six (the `email-delivery.test.js` file is missing from the list).
+- [ ] README "Trying QR registration" still says QR images arrive in Phase 6, and describes room codes only. The hostel code is now the main one.
+- [ ] README describes email as console-only; SMTP is now supported.
+- [ ] `docs/DATABASE.md` lists migrations 001–002 only. Add `003_hostel_qr_codes.sql` and the `hostel_qr_codes` table.
+
+**Local setup state of this copy**
+- [ ] Not a git repository. Run `git init` before further changes so work can be tracked.
+- [ ] Dependencies are not installed (`npm run install:all`).
+- [ ] There is no `server/.env` yet. Copy it from `.env.example`, then run `npm run db:setup`.

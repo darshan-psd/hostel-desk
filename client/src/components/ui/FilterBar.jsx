@@ -22,6 +22,13 @@ export function FilterBar({ children, onClear, activeCount = 0, className }) {
 }
 
 /** Compact labelled select for filter bars ("All …" = no filter). */
+// "Category" → "All categories", "Hostel" → "All hostels", "Status" → "All statuses".
+function plural(word) {
+  if (/(s|x|sh|ch)$/.test(word)) return `${word}es`;
+  if (/[^aeiou]y$/.test(word)) return `${word.slice(0, -1)}ies`;
+  return `${word}s`;
+}
+
 export function FilterSelect({ label, value, onChange, options, allLabel, className, disabled }) {
   return (
     <label className={cn('block lg:w-48', className)}>
@@ -29,7 +36,7 @@ export function FilterSelect({ label, value, onChange, options, allLabel, classN
       <Select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        placeholder={allLabel ?? `All ${label.toLowerCase()}`}
+        placeholder={allLabel ?? `All ${plural(label.toLowerCase())}`}
         options={options}
         disabled={disabled}
         aria-label={label}

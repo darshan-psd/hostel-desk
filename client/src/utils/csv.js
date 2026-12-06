@@ -15,7 +15,11 @@ export function downloadCsv(filename, columns, rows) {
   const lines = [columns.map((column) => escape(column.header)).join(',')];
   for (const row of rows) lines.push(columns.map((column) => escape(column.value(row))).join(','));
   // BOM so Excel detects UTF-8.
-  const blob = new Blob([`${BOM}${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
+  downloadBlob(new Blob([`${BOM}${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' }), filename);
+}
+
+/** Save a Blob (e.g. an authenticated download) as a file. */
+export function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

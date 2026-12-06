@@ -12,17 +12,20 @@ import ErrorState from '@/components/ui/ErrorState.jsx';
 import PageLoader from '@/components/ui/PageLoader.jsx';
 import ReasonDialog from '@/components/ui/ReasonDialog.jsx';
 import { useAsync } from '@/hooks/useAsync.js';
+import { useConsole } from '@/hooks/useConsole.js';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle.js';
 import { useToast } from '@/hooks/useToast.js';
 import { formatAcademicYear, formatDate, formatDateTime } from '@/utils/format.js';
 import RoomPickerDialog from '../components/RoomPickerDialog.jsx';
+import StudentLifecycleCard from '../components/StudentLifecycleCard.jsx';
 
 const SOURCE_LABEL = { qr_registration: 'QR registration', admin_assignment: 'Assigned by admin', transfer: 'Transfer' };
 
 export default function StudentDetailPage() {
   const { id } = useParams();
   const toast = useToast();
-  const { data, loading, error, reload } = useAsync((signal) => adminApi.students.get(id, { signal }), [id]);
+  const { api, base, isAdmin } = useConsole();
+  const { data, loading, error, reload } = useAsync((signal) => api.students.get(id, { signal }), [id, api]);
   const [student, setStudent] = useState(null);
   const [modal, setModal] = useState(null);
   const current = student?.id === Number(id) ? student : data;
@@ -33,7 +36,7 @@ export default function StudentDetailPage() {
 
   return (
     <>
-      <Button to="/admin/students" variant="ghost" size="sm" leftIcon={ArrowLeft} className="-ml-3 mb-3">
+      <Button to={`${base}/students`} variant="ghost" size="sm" leftIcon={ArrowLeft} className="-ml-3 mb-3">
         All students
       </Button>
       <div className="mb-6 flex items-center gap-4">
@@ -44,6 +47,7 @@ export default function StudentDetailPage() {
             <span className="font-mono">{current.registerNumber}</span>
             {current.verifiedAt && <Badge tone="green">Verified ({current.verificationMethod === 'registry_otp' ? 'roster + email code' : 'by admin'})</Badge>}
             {!current.isActive && <Badge>Inactive</Badge>}
+            {current.complaintRestricted && <Badge tone="red">Complaints restricted</Badge>}
           </p>
         </div>
       </div>
@@ -52,7 +56,7 @@ export default function StudentDetailPage() {
         <div className="space-y-6 lg:col-span-2">
           <Card className="overflow-hidden">
             <CardHeader title="Complaints" description={`${current.complaintCount} complaint(s), newest first.`} icon={ClipboardList} />
-            <ComplaintCardList items={current.complaints} loading={false} linkTo={(item) => `/admin/complaints/${item.id}`} empty={{ title: 'No complaints raised' }} />
+            <ComplaintCardList items={current.complaints} loading={false} linkTo={(item) => `${base}/complaints/${item.id}`} empty={{ title: 'No complaints raised' }} />
           </Card>
           <Card>
             <CardHeader title="Room history" icon={History} />
@@ -62,9 +66,13 @@ export default function StudentDetailPage() {
                   {current.roomHistory.map((entry) => (
                     <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2">
                       <span>
-                        <Link to={`/admin/rooms/${entry.room.id}`} className="font-medium text-slate-800 hover:text-brand-700">
-                          {entry.room.label}
-                        </Link>{' '}
+                        {isAdmin ? (
+                          <Link to={`/admin/rooms/${entry.room.id}`} className="font-medium text-slate-800 hover:text-brand-700">
+                            {entry.room.label}
+                          </Link>
+                        ) : (
+                          <span className="font-medium text-slate-800">{entry.room.label}</span>
+                        )}{' '}
                         <span className="text-slate-500">({SOURCE_LABEL[entry.source]})</span>
                       </span>
                       <span className="text-slate-500">
@@ -87,13 +95,18 @@ export default function StudentDetailPage() {
               {current.room ? (
                 <div className="space-y-4">
                   <div>
-                    <Link to={`/admin/rooms/${current.room.id}`} className="text-lg font-bold text-slate-900 hover:text-brand-700">
-                      Room {current.room.roomNumber}
-                    </Link>
+                    {isAdmin ? (
+                      <Link to={`/admin/rooms/${current.room.id}`} className="text-lg font-bold text-slate-900 hover:text-brand-700">
+                        Room {current.room.roomNumber}
+                      </Link>
+                    ) : (
+                      <p className="text-lg font-bold text-slate-900">Room {current.room.roomNumber}</p>
+                    )}
                     <p className="text-sm text-slate-500">
                       {current.room.hostel.name} · {current.room.block.name} · since {formatDate(current.room.assignedAt)}
                     </p>
                   </div>
+                  {isAdmin && (
                   <div className="flex gap-2">
                     <Button size="sm" variant="secondary" leftIcon={ArrowRightLeft} onClick={() => setModal('transfer')}>
                       Transfer
@@ -102,14 +115,18 @@ export default function StudentDetailPage() {
                       Vacate
                     </Button>
                   </div>
+                  )}
                 </div>
               ) : (
                 <p className="text-sm text-slate-500">
-                  No room. Assign one from a room's page (Rooms → open a room → Assign student), or the student can scan the hostel QR code and choose their room.
+                  {isAdmin
+                    ? "No room. Assign one from a room's page (Rooms → open a room → Assign student), or the student can scan the hostel QR code and choose their room."
+                    : 'No room assigned.'}
                 </p>
               )}
             </CardBody>
           </Card>
+          <StudentLifecycleCard student={current} onChanged={() => { setStudent(null); reload(); }} />
           <Card>
             <CardHeader title="Profile" />
             <CardBody>

@@ -4,6 +4,8 @@ import insightsRoutes from '../modules/admin-insights/insights.routes.js';
 import categoriesRoutes from '../modules/categories/categories.admin.routes.js';
 import complaintsRoutes from '../modules/complaints/complaints.admin.routes.js';
 import hostelsRoutes from '../modules/hostels/hostels.routes.js';
+import { adminManagementRouter } from '../modules/management/management.routes.js';
+import monthlyReportsRoutes from '../modules/monthly-reports/monthlyReports.routes.js';
 import roomsRoutes from '../modules/rooms/rooms.admin.routes.js';
 import staffRoutes from '../modules/staff/staff.routes.js';
 
@@ -16,7 +18,9 @@ const router = Router();
 router.use('/admins', adminsRoutes);
 router.use('/complaints', complaintsRoutes);
 router.use('/staff', staffRoutes);
+router.use('/monthly-reports', monthlyReportsRoutes);
 router.use(insightsRoutes); // /dashboard, /reports, /feedback, /audit-logs, /settings
+router.use(adminManagementRouter); // /users, /departments, /state-classifications, /students…, /complaint-limits, /email-deliveries
 router.use(categoriesRoutes); // /categories, /problems
 router.use(hostelsRoutes); // /hostels, /blocks, /floors
 router.use(roomsRoutes); // /rooms, /students, /qr-codes

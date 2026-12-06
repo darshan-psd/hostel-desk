@@ -13,6 +13,7 @@ import FormField from '@/components/ui/FormField.jsx';
 import Input from '@/components/ui/Input.jsx';
 import PageHeader from '@/components/ui/PageHeader.jsx';
 import PageLoader from '@/components/ui/PageLoader.jsx';
+import Select from '@/components/ui/Select.jsx';
 import Switch from '@/components/ui/Switch.jsx';
 import Textarea from '@/components/ui/Textarea.jsx';
 import { useAsync } from '@/hooks/useAsync.js';
@@ -51,6 +52,7 @@ export default function CategoriesPage() {
   useDocumentTitle('Categories & problems');
   const toast = useToast();
   const { data: loaded, loading, error, reload } = useAsync((signal) => adminApi.categories.list({ signal }), []);
+  const departments = useAsync((signal) => adminApi.departments.list({ signal }), []);
   const [catalogue, setCatalogue] = useState(null);
   const [modal, setModal] = useState(null); // { type: 'category'|'problem', item?, categoryId? }
   const [confirm, setConfirm] = useState(null); // { type, item }
@@ -100,6 +102,20 @@ export default function CategoriesPage() {
                     {category.name}
                     {!category.isActive && <Badge size="sm">Inactive</Badge>}
                     <span className="text-xs font-normal text-slate-500">{category.complaintCount} complaint(s)</span>
+                    {category.department ? (
+                      <Badge size="sm" tone="indigo">
+                        {category.department.name}
+                      </Badge>
+                    ) : (
+                      <Badge size="sm" tone="amber">
+                        No department
+                      </Badge>
+                    )}
+                    {category.requiresStateClassification && (
+                      <Badge size="sm" tone="teal">
+                        Asks for state / menu section
+                      </Badge>
+                    )}
                   </p>
                   {category.description && <p className="truncate text-sm text-slate-500">{category.description}</p>}
                 </div>
@@ -173,10 +189,22 @@ export default function CategoriesPage() {
           onClose={() => setModal(null)}
           title={modal.item ? 'Edit category' : 'New category'}
           description={modal.item ? undefined : 'An "Other Problem" option (free text) is added automatically.'}
-          initialValues={{ name: modal.item?.name ?? '', description: modal.item?.description ?? '', icon: modal.item?.icon ?? 'wrench' }}
+          initialValues={{
+            name: modal.item?.name ?? '',
+            description: modal.item?.description ?? '',
+            icon: modal.item?.icon ?? 'wrench',
+            departmentId: modal.item?.department ? String(modal.item.department.id) : '',
+            requiresStateClassification: modal.item?.requiresStateClassification ?? false,
+          }}
           validate={(values) => (values.name.trim().length < 2 ? { name: 'Enter a category name' } : {})}
           onSubmit={async (values) => {
-            const body = { name: values.name.trim(), description: values.description.trim() || null, icon: values.icon };
+            const body = {
+              name: values.name.trim(),
+              description: values.description.trim() || null,
+              icon: values.icon,
+              departmentId: values.departmentId ? Number(values.departmentId) : null,
+              requiresStateClassification: values.requiresStateClassification,
+            };
             // Errors propagate so the form can show them next to the right field.
             setCatalogue(await (modal.item ? adminApi.categories.update(modal.item.id, body) : adminApi.categories.create(body)));
             toast.success(modal.item ? 'Category updated.' : 'Category created.');
@@ -191,6 +219,22 @@ export default function CategoriesPage() {
               <FormField label="Description" htmlFor="category-description" error={errors.description}>
                 <Textarea id="category-description" rows={2} maxLength={300} value={values.description} onChange={set('description')} />
               </FormField>
+              <FormField label="Handled by department" htmlFor="category-department" error={errors.departmentId} hint="New complaints go to this department's default supervisor.">
+                <Select
+                  id="category-department"
+                  value={values.departmentId}
+                  onChange={set('departmentId')}
+                  placeholder="No department (admin routes manually)"
+                  options={(departments.data ?? []).map((department) => ({ value: String(department.id), label: department.name }))}
+                />
+              </FormField>
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 text-sm">
+                <span>
+                  Ask students for the state / menu section
+                  <span className="block text-xs text-slate-500">For Food complaints (TN, AP, KL…).</span>
+                </span>
+                <Switch checked={values.requiresStateClassification} onChange={set('requiresStateClassification')} label="Ask for state / menu section" />
+              </div>
               <FormField label="Icon">
                 <div role="radiogroup" aria-label="Icon" className="grid grid-cols-10 gap-1.5">
                   {Object.keys(CATEGORY_ICONS).map((key) => (

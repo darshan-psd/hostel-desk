@@ -6,7 +6,18 @@ export const studentApi = {
   listComplaints: (params, { signal } = {}) => http.get('/student/complaints', { params: cleanParams(params), signal }).then(unwrapList),
   getComplaint: (id, { signal } = {}) => http.get(`/student/complaints/${id}`, { signal }).then(unwrap),
   track: (ticket) => http.get('/student/complaints/track', { params: { ticket } }).then(unwrap),
-  reopen: (id, reason) => http.post(`/student/complaints/${id}/reopen`, { reason }).then(unwrap),
+  /** Reopen with a reason and optional photos (multipart). The complaint keeps its token. */
+  reopen: (id, reason, images = [], onProgress) =>
+    http
+      .post(`/student/complaints/${id}/reopen`, toFormData({ reason }, images), {
+        timeout: 120_000,
+        onUploadProgress: (event) => {
+          if (onProgress && event.total) onProgress(Math.round((event.loaded / event.total) * 100));
+        },
+      })
+      .then(unwrap),
+  /** Confirm that a resolved complaint is fixed (marks it Verified). */
+  confirm: (id, comments) => http.post(`/student/complaints/${id}/confirm`, { comments: comments || undefined }).then(unwrap),
   submitFeedback: (id, { rating, comments }) => http.post(`/student/complaints/${id}/feedback`, { rating, comments }).then(unwrap),
   feedbackOverview: ({ signal } = {}) => http.get('/student/feedback', { signal }).then(unwrap),
 

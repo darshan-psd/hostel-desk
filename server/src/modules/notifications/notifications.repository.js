@@ -1,16 +1,30 @@
 import { pool } from '../../config/db.js';
 
-/** @returns {Promise<Array<{ id: number, user_id: number, type: string }>>} */
+/**
+ * Insert notifications. Rows with a dedupe key that already exists for the user
+ * are skipped (duplicate prevention), so they are not returned either.
+ * @returns {Promise<Array<{ id: number, user_id: number, type: string }>>}
+ */
 export async function insertNotifications(rows, db = pool) {
   const inserted = [];
   for (const row of rows) {
     const result = await db.query(
-      `INSERT INTO notifications (user_id, type, title, message, complaint_id, link, data)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO notifications (user_id, type, title, message, complaint_id, link, data, dedupe_key)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
        RETURNING id, user_id, type`,
-      [row.userId, row.type, row.title.slice(0, 160), row.message.slice(0, 1000), row.complaintId ?? null, row.link ?? null, JSON.stringify(row.data ?? {})],
+      [
+        row.userId,
+        row.type,
+        row.title.slice(0, 160),
+        row.message.slice(0, 1000),
+        row.complaintId ?? null,
+        row.link ?? null,
+        JSON.stringify(row.data ?? {}),
+        row.dedupeKey ?? null,
+      ],
     );
-    inserted.push(result.rows[0]);
+    if (result.rows[0]) inserted.push(result.rows[0]);
   }
   return inserted;
 }
@@ -27,6 +41,34 @@ export async function queueEmailDeliveries(notifications, db = pool) {
     [notifications.map((notification) => notification.id)],
   );
   return rowCount;
+}
+
+/**
+ * Active wardens covering the hostel/block, and estate managers whose department
+ * and hostel scope include the complaint (no scope rows = all).
+ */
+export async function listResponsibleManagers({ hostelId, blockId, departmentId, roles }, db = pool) {
+  const { rows } = await db.query(
+    `SELECT DISTINCT u.id, m.role
+       FROM management_staff m
+       JOIN users u ON u.id = m.user_id
+      WHERE u.is_active AND u.deleted_at IS NULL
+        AND m.role = ANY($4::text[])
+        AND (
+              (m.role = 'warden' AND EXISTS (
+                 SELECT 1 FROM management_hostel_scopes s
+                  WHERE s.user_id = m.user_id AND s.hostel_id = $1 AND (s.block_id IS NULL OR s.block_id = $2)))
+           OR (m.role = 'estate_manager'
+               AND (NOT EXISTS (SELECT 1 FROM management_hostel_scopes s WHERE s.user_id = m.user_id)
+                    OR EXISTS (SELECT 1 FROM management_hostel_scopes s
+                                WHERE s.user_id = m.user_id AND s.hostel_id = $1 AND (s.block_id IS NULL OR s.block_id = $2)))
+               AND (NOT EXISTS (SELECT 1 FROM management_department_scopes d WHERE d.user_id = m.user_id)
+                    OR EXISTS (SELECT 1 FROM management_department_scopes d WHERE d.user_id = m.user_id AND d.department_id = $3)))
+        )
+      ORDER BY u.id`,
+    [hostelId, blockId ?? null, departmentId ?? null, roles],
+  );
+  return rows;
 }
 
 export async function listActiveAdminIds(db = pool) {

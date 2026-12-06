@@ -2,7 +2,7 @@ import { createApp } from './app.js';
 import { closePool, pool } from './config/db.js';
 import { env } from './config/env.js';
 import { startEmailDeliveryWorker } from './jobs/emailDeliveryWorker.js';
-import { startOverdueMonitor } from './jobs/overdueMonitor.js';
+import { startScheduler } from './jobs/scheduler.js';
 import { verifyEmailTransport } from './integrations/email/index.js';
 import { logger } from './utils/logger.js';
 
@@ -23,9 +23,9 @@ await assertDatabaseReady();
 
 const app = createApp();
 const server = app.listen(env.PORT, () => {
-  logger.info(`DSU Help Desk API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
+  logger.info(`Hostel Help Desk API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
 });
-const stopOverdueMonitor = startOverdueMonitor();
+const stopScheduler = startScheduler();
 const stopEmailWorker = startEmailDeliveryWorker();
 verifyEmailTransport();
 
@@ -34,7 +34,7 @@ async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   logger.info(`${signal} received — shutting down`);
-  stopOverdueMonitor();
+  stopScheduler();
   stopEmailWorker();
   server.close(async () => {
     await closePool().catch(() => {});

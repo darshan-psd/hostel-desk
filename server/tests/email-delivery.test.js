@@ -35,12 +35,48 @@ before(async () => {
 });
 after(closePool);
 
+describe('Submission emails', () => {
+  it('a new complaint emails the admins, the hostel warden, the estate manager and the routed supervisor', async () => {
+    const queued = await deliveries();
+    assert.ok(queued.every((row) => row.status === 'pending' && row.type === 'complaint.high_priority'));
+    assert.deepEqual(queued.map((row) => row.destination).sort(), [
+      'admin1@example.com',
+      'admin2@example.com',
+      'admin3@example.com',
+      'estate.manager@example.com',
+      'supervisor.maintenance@example.com',
+      'warden.ngh@example.com',
+    ]);
+    assert.ok(!queued.some((row) => row.destination === 'warden.abh@example.com'), 'the other hostel’s warden is not told');
+  });
+
+  it('uses the agreed subject and body format and is sent once', async () => {
+    const before = testOutbox.length;
+    assert.deepEqual(await processEmailDeliveries(), { sent: 6, skipped: 0, failed: 0 });
+    const email = testOutbox.slice(before).find((item) => item.to === 'warden.ngh@example.com');
+    assert.match(email.subject, /^New Hostel Complaint \| HHD-\d{4}-\d{6} \| Electrical$/);
+    assert.match(email.text, /^Dear Sir\/Madam,\n\nA new hostel complaint has been registered\./);
+    assert.match(email.text, /Complaint Token: HHD-\d{4}-\d{6}/);
+    assert.match(email.text, /Student Name: Priya Sharma/);
+    assert.match(email.text, /Registration Number: 22CSE1001/);
+    assert.match(email.text, /Hostel: Nilgiri Girls Hostel/);
+    assert.match(email.text, /Block: Block A/);
+    assert.match(email.text, /Room Number: 101/);
+    assert.match(email.text, /Category: Electrical/);
+    assert.match(email.text, /Priority: High/);
+    assert.match(email.text, /Submitted On: \d{2} \w{3} \d{4}/);
+    assert.match(email.text, /Complaint Description:\nFan near the window\./);
+    assert.match(email.text, /Regards,\nHostel Help Desk System$/);
+    assert.deepEqual(await processEmailDeliveries(), { sent: 0, skipped: 0, failed: 0 }, 'never sent twice');
+  });
+});
+
 describe('Assignment emails', () => {
   it('queues an email to the staff member in the same transaction as the assignment', async () => {
-    assert.deepEqual(await deliveries(), [], 'nothing is emailed on submission');
     await request(app).post(`/api/admin/complaints/${complaintId}/assign`).set(bearer(admin)).send({ staffId: await staffId('STF-E01'), note: 'Bring a spare capacitor.' });
 
-    assert.deepEqual(await deliveries(), [{ status: 'pending', destination: 'ravi.kumar@example.com', type: 'complaint.assigned_to_you' }]);
+    const pending = (await deliveries()).filter((row) => row.status === 'pending');
+    assert.deepEqual(pending, [{ status: 'pending', destination: 'ravi.kumar@example.com', type: 'complaint.assigned_to_you' }]);
   });
 
   it('the delivery worker sends it with the complaint details and a link', async () => {
@@ -49,13 +85,13 @@ describe('Assignment emails', () => {
     const email = testOutbox.at(-1);
     assert.equal(testOutbox.length, before + 1);
     assert.equal(email.to, 'ravi.kumar@example.com');
-    assert.match(email.subject, /^New complaint assigned: HMD-\d{4}-\d{5} · .+ \(High\)$/);
+    assert.match(email.subject, /^New complaint assigned: HHD-\d{4}-\d{6} · .+ \(High\)$/);
     assert.match(email.text, /Location:\s+NGH · Block A · Room 101/);
     assert.match(email.text, /Bring a spare capacitor\./);
     assert.match(email.text, /Chief Warden has assigned you/);
     assert.match(email.text, new RegExp(`/staff/complaints/${complaintId}$`));
     assert.match(email.html, /Open complaint/);
-    assert.equal((await deliveries())[0].status, 'sent');
+    assert.ok((await deliveries()).every((row) => row.status === 'sent'));
 
     assert.deepEqual(await processEmailDeliveries(), { sent: 0, skipped: 0, failed: 0 }, 'never sent twice');
   });
@@ -65,7 +101,7 @@ describe('Assignment emails', () => {
     const queued = (await deliveries()).filter((row) => row.status === 'pending');
     assert.deepEqual(queued, [{ status: 'pending', destination: 'suresh.babu@example.com', type: 'complaint.reassigned_to_you' }]);
     await processEmailDeliveries();
-    assert.equal((await deliveries()).filter((row) => row.status === 'sent').length, 2);
+    assert.equal((await deliveries()).filter((row) => row.status === 'sent').length, 8);
   });
 });
 

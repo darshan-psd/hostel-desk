@@ -14,6 +14,8 @@ const TONES = {
   orange: 'bg-orange-50 text-orange-700 ring-orange-200',
   red: 'bg-red-50 text-red-700 ring-red-200',
   rose: 'bg-rose-50 text-rose-700 ring-rose-200',
+  emerald: 'bg-green-100 text-green-800 ring-green-300',
+  slate: 'bg-slate-200 text-slate-800 ring-slate-300',
 };
 
 const DOTS = {
@@ -29,6 +31,8 @@ const DOTS = {
   orange: 'bg-orange-500',
   red: 'bg-red-500',
   rose: 'bg-rose-500',
+  emerald: 'bg-green-600',
+  slate: 'bg-slate-600',
 };
 
 /**

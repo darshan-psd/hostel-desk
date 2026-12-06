@@ -29,12 +29,66 @@ const auditSchema = z.object({
 });
 
 const hours = z.coerce.number({ error: 'Enter hours' }).int('Use whole hours').min(1, 'At least 1 hour').max(2160, 'At most 90 days');
+const limit = z.coerce.number().int().min(1, 'At least 1').max(1000).nullable().optional();
+const limitRule = { dailyLimit: limit, weeklyLimit: limit, monthlyLimit: limit };
+const days = (max) => z.coerce.number().int().min(0).max(max);
 const settingsSchema = z
   .object({
     slaHours: z.object({ low: hours, medium: hours, high: hours, emergency: hours }).optional(),
     maxImages: z.coerce.number().int().min(0, 'Use 0 to turn photos off').max(10, 'At most 10 photos').optional(),
+    autoClose: z
+      .object({ enabled: z.boolean().optional(), afterVerifiedDays: days(90).optional(), afterResolvedDays: days(180).optional() })
+      .strict()
+      .optional(),
+    reopenWindowDays: days(365).optional(),
+    complaintLimits: z
+      .object({
+        monitoringEnabled: z.boolean().optional(),
+        period: z.enum(['daily', 'weekly', 'monthly']).optional(),
+        ...limitRule,
+        includeClosed: z.boolean().optional(),
+        countReopened: z.boolean().optional(),
+        hostelRules: z.array(z.object({ hostelId: z.coerce.number().int().positive(), ...limitRule })).max(100).optional(),
+        blockRules: z.array(z.object({ blockId: z.coerce.number().int().positive(), ...limitRule })).max(500).optional(),
+        enforcementEnabled: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
+    reportSchedule: z
+      .object({
+        enabled: z.boolean().optional(),
+        dayOfMonth: z.coerce.number().int().min(1).max(28, 'Use day 1–28 so every month has it').optional(),
+        hour: z.coerce.number().int().min(0).max(23).optional(),
+        timezone: z
+          .string()
+          .refine((tz) => {
+            try {
+              new Intl.DateTimeFormat('en-IN', { timeZone: tz });
+              return true;
+            } catch {
+              return false;
+            }
+          }, 'Use an IANA timezone such as Asia/Kolkata')
+          .optional(),
+        emailEnabled: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
+    emailEvents: z
+      .object(Object.fromEntries(['submitted', 'assigned', 'supervisor_assigned', 'resolved', 'reopened', 'escalated', 'closed'].map((k) => [k, z.boolean().optional()])))
+      .strict()
+      .optional(),
+    studentLifecycle: z
+      .object({
+        graduationAlertDays: days(365).optional(),
+        autoDeactivateAfterGraduation: z.boolean().optional(),
+        autoDeactivateGraceDays: days(365).optional(),
+      })
+      .strict()
+      .optional(),
+    staffSpecializations: z.array(z.string().trim().min(2).max(60)).min(1).max(40).optional(),
   })
-  .refine((value) => value.slaHours || value.maxImages !== undefined, 'Nothing to update');
+  .refine((value) => Object.values(value).some((v) => v !== undefined), 'Nothing to update');
 
 router.get('/dashboard', controller.dashboard);
 router.get('/reports', validate({ query: reportSchema }), controller.reports);
