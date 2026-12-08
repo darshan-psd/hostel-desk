@@ -10,6 +10,8 @@ PostgreSQL 13+. The schema is defined by the numbered files in [`server/src/db/m
 | `004_six_roles_workflow_reporting.sql` | Six roles, departments and routing, Food state classifications, the extended lifecycle (`verified`, `closed`, reopen cycles, escalation), student account lifecycle, complaint-limit monitoring, login attempts, notification dedupe and monthly reports. **Additive only**: no table is dropped or truncated, and existing `HMD-…` tickets stay valid |
 | `005_reports_analytics.sql` | Reports & Analytics: `report_schedules`, `generated_reports`, `report_delivery_logs`, `report_audit_logs` and three disabled default schedules. **Additive only.** Manual rollback: `005_reports_analytics.down.sql` (ignored by the migrator) |
 | `006_student_management_import.sql` | Student management and bulk import: `academic_departments` (seeded from existing department names), `student_import_sessions`, `student_import_rows`; optional roster columns on `student_registry` (alternate mobile, course, batch, admission and graduation dates, `allocated_room_id`, bed, `source` roster/manual/excel, `import_session_id`, created/updated by, deactivation) and on `students` (alternate mobile, batch, admission date, bed). A unique email index on the roster is created only if existing data has no duplicates. **Additive only.** Manual rollback: `006_student_management_import.down.sql` |
+| `007_staff_departments.sql` | Data only: fills in the missing `maintenance_staff.department_id` of staff added or edited in the app, from the typed department name or the category's department. Existing links are not changed |
+| `008_outpass_gatepass.sql` | DSU GatePass: the roles `mentor`, `hod` and `dean`, `schools`, the faculty assignments, the outpass tables and `section` on students. **Additive only.** Manual rollback: `008_outpass_gatepass.down.sql`. Details: [outpass/DATABASE.md](outpass/DATABASE.md) |
 
 ## Entity overview
 
@@ -21,7 +23,7 @@ users ─┬─ admins              (1:1, role = 'admin')
        ├─ students            (1:1, role = 'student') ── student_registry (college roster)
        │     ├─ student_account_history        (append-only lifecycle events)
        │     ├─ student_deactivation_requests  (warden recommendations)
-       │     └─ complaint_limit_reviews        (warden / admin review per period)
+       │     └─ complaint_limit_reviews        (unused since the complaint-limit module was removed)
        ├─ maintenance_staff   (1:1, role = 'staff')   ── complaint_categories, hostels, blocks
        ├─ auth_sessions       (refresh-token sessions)
        ├─ password_reset_tokens
@@ -56,8 +58,8 @@ admin_audit_logs (append-only) · system_settings · ticket_counters · otp_veri
 | | `management_staff` | Warden / estate manager / supervisor: employee code (used to sign in), designation |
 | | `management_hostel_scopes`, `management_department_scopes` | What each manager may see. Wardens without a hostel see nothing; estate managers without scopes see everything; supervisors see complaints routed to them |
 | | `login_attempts` | Identifier, success, reason (`bad_password`, `locked`, `inactive`, `unknown_identifier`), IP and user agent. Never the password |
-| | `students` | Register number, department, year, roster link, verification method/time; course, admission year, expected/actual graduation, `academic_status`, `account_status`, deactivation and complaint-restriction details |
-| | `student_account_history` | Append-only: every deactivation, reactivation, status or academic change, recommendation and restriction (with batch id for bulk actions) |
+| | `students` | Register number, department, year, roster link, verification method/time; course, admission year, expected/actual graduation, `academic_status`, `account_status`, deactivation details. The `complaint_restricted*` columns are unused since the complaint-limit module was removed |
+| | `student_account_history` | Append-only: every deactivation, reactivation, status or academic change, recommendation and (until the feature was removed) restriction (with batch id for bulk actions) |
 | | `student_deactivation_requests` | Warden recommendations; one pending request per student |
 | | `maintenance_staff` | Staff ID, maintenance category, `department_id`, `specialization`, assigned hostel/block, availability |
 | | `auth_sessions` | Refresh-token sessions (SHA-256 hashes only), rotation and revocation |
@@ -77,7 +79,7 @@ admin_audit_logs (append-only) · system_settings · ticket_counters · otp_veri
 | | `complaint_status_history` | Every status transition and event (`event`, `metadata`) with actor and note; drives the timeline and the monthly report. Append-only |
 | | `complaint_remarks` | Admin/staff/student remarks with visibility (`all`, `staff_admin`, `admin_only`) |
 | | `complaint_images` | Metadata for complaint, completion and reopen photos (files stored privately on disk) |
-| | `complaint_limit_reviews` | A warden's / admin's review of a student's complaint count for a period |
+| | `complaint_limit_reviews` | Unused since the complaint-limit module was removed; old reviews are kept |
 | | `feedback` | Rating 1–5 and comments, one per complaint |
 | Messaging | `notifications`, `notification_deliveries` | In-app notifications and the email outbox (status, attempts, last error); `dedupe_key` guarantees an event notifies a user at most once |
 | Reports | `monthly_reports` | Stored report data (JSON) per period; trigger `scheduled` or `manual`; a partial unique index allows one scheduled report per period |

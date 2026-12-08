@@ -59,8 +59,8 @@ Who can do what is defined in one place, `server/src/modules/complaints/workflow
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/dashboard` | Summary counts and recent complaints |
-| GET | `/complaint-options` | Categories (with `requiresStateClassification`), problems, `stateClassifications`, upload limits, and `restriction: { restricted, reason }` for the signed-in student |
-| POST | `/complaints` | Multipart: `categoryId`, `problemId`, `customProblem?`, `description?`, `priority`, `stateClassificationId` (required for Food), `images[]`. Returns the complaint; message "Complaint submitted successfully. Your complaint token is HHD-YYYY-NNNNNN." Restricted students may still raise emergency complaints |
+| GET | `/complaint-options` | Categories (with `requiresStateClassification`), problems, `stateClassifications` and upload limits |
+| POST | `/complaints` | Multipart: `categoryId`, `problemId`, `customProblem?`, `description?`, `priority`, `stateClassificationId` (required for Food), `images[]`. Returns the complaint; message "Complaint submitted successfully. Your complaint token is HHD-YYYY-NNNNNN." |
 | GET | `/complaints` | Own complaints, filterable and paginated |
 | GET | `/complaints/track?ticket=` | Look up an own complaint by token |
 | GET | `/complaints/:id` | Detail with timeline, remarks, photos, reopen cycles, `actions` |
@@ -76,7 +76,7 @@ Who can do what is defined in one place, `server/src/modules/complaints/workflow
 | Method | Path |
 |---|---|
 | GET | `/dashboard`, `/complaints`, `/complaints/:id` |
-| POST | `/complaints/:id/accept`, `/start`, `/remarks`, `/photos`, `/complete` (`complete` sends the complaint to Pending Verification; staff never resolve) |
+| POST | `/complaints/:id/accept`, `/start`, `/remarks`, `/photos`, `/complete` (`complete` sends the complaint to Pending Verification; staff never resolve). The photo limit applies to each round of work; the detail has `completionPhotosRemaining` |
 
 ## Complaint console — `/admin/complaints` (admin) and `/manage/complaints` (all console roles)
 
@@ -84,11 +84,11 @@ Both prefixes serve the same handlers; the server applies the caller's scope and
 
 | Method | Path | Body | Roles |
 |---|---|---|---|
-| GET | `/` | Filters: `search, group, status, priority, categoryId, problemId, staffId, hostelId, blockId, roomId, departmentId, supervisorId, stateClassificationId, from, to, overdue, unassigned, escalated, reopened, noSupervisor, sort, page, pageSize` | all |
+| GET | `/` | Filters: `search, group, status, priority, categoryId, problemId, staffId, hostelId, blockId, floorId, roomId, departmentId, supervisorId, stateClassificationId, from, to, overdue, unassigned, escalated, reopened, noSupervisor, workedById, sort, page, pageSize`. `staffId` is the current assignee, `workedById` anyone ever assigned. `noSupervisor` includes complaints whose supervisor is deactivated | all |
 | GET | `/lookups` | Categories, hostels, staff (supervisors: own departments only), departments, state classifications, supervisors | all |
 | GET | `/:id` | Detail with `actions` | all |
 | POST | `/:id/review` | `{ note? }` | admin, warden, estate manager, supervisor |
-| POST | `/:id/forward` | `{ departmentId?, supervisorId?, note? }` | admin, warden, estate manager |
+| POST | `/:id/forward` | `{ departmentId?, supervisorId?, note? }`. Without `supervisorId`, the new department's default supervisor takes over; if it has none, the current one stays only if they cover the department. If the complaint leaves the caller's scope, the response is `{ id, ticketId, leftScope: true, department, supervisor }` | admin, warden, estate manager |
 | POST | `/:id/assign` | `{ staffId, note? }` | admin, supervisor |
 | POST | `/:id/priority` | `{ priority, note? }` | admin, warden, estate manager, supervisor |
 | POST | `/:id/remarks` | `{ body, visibility: all \| staff_admin \| admin_only, isImportant? }` | admin, warden, estate manager, supervisor |
@@ -106,12 +106,10 @@ The authoritative role list for each action is `ACTIONS` in `workflow.js`. The t
 
 | Method | Path | Roles |
 |---|---|---|
-| GET | `/dashboard` | all console roles. Cards, charts, urgent and oldest-open lists, `scope`; `teamWorkload` (supervisor, estate manager, admin), `complaintLimits` (warden, admin), `attention` (admin) |
+| GET | `/dashboard` | all console roles. Cards, charts, urgent and oldest-open lists, `scope`; `teamWorkload` (supervisor, estate manager, admin), `today` (institution date of the "raised today" count), `attention` (admin) |
 | GET | `/supervisors?departmentId=` | all console roles |
 | GET | `/students`, `/students/:id` | admin, warden (own hostels) |
 | POST | `/students/:id/recommend-deactivation` | warden: `{ reason, academicStatus? }` |
-| GET | `/complaint-limits` | admin, warden. `period=daily\|weekly\|monthly\|custom&from&to`, `hostelId, blockId, categoryId, search, status, sort`, `format=csv` |
-| POST | `/complaint-limits/students/:id/review` | admin, warden: `{ periodStart, periodEnd, count, limit, status: reviewed\|no_action\|follow_up\|genuine_issue, notes? }` |
 
 ## Admin — `/admin`
 
@@ -123,14 +121,14 @@ The authoritative role list for each action is `ACTIONS` in `workflow.js`. The t
 | POST | `/users/:id/status` | `{ isActive }`; deactivation signs the user out |
 | POST | `/users/:id/reset-password` | Returns a one-time `temporaryPassword` |
 | GET | `/supervisors` | |
-| GET, POST, PUT | `/staff`, `/staff/:id`, `/staff/:id/status`, `/staff/:id/reset-password` | Maintenance staff |
+| GET, POST, PUT | `/staff`, `/staff/:id`, `/staff/:id/status`, `/staff/:id/reset-password` | Maintenance staff. `departmentId` links them to a department, so its supervisor can assign them (omitted: kept, or the category's department; `null`: none); `specialization` is one of the settings' `staffSpecializations`. List filter: `departmentId` |
 | GET | `/admins` | Admin team |
 | GET | `/login-attempts` | `success, search, from, to` |
 
 ### Students and lifecycle
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/students`, `/students/:id` | Filters: `search, hostelId, blockId, floorId, roomId, roomStatus, accountStatus (incl. awaiting_registration), academicStatus, admissionYear, restricted, lifecycle=graduating, registration=registered\|pending\|all, department, academicYear, batch, source, sort, order`. Default `registration=registered` |
+| GET | `/students`, `/students/:id` | Filters: `search, hostelId, blockId, floorId, roomId, roomStatus, accountStatus (incl. awaiting_registration), academicStatus, admissionYear, lifecycle=graduating, registration=registered\|pending\|all, department, academicYear, batch, source, sort, order`. Default `registration=registered` |
 | GET | `/students/summary`, `/students/form-options`, `/students/room-options`, `/students/export` | Directory counts; drop-down data; rooms with free beds; CSV/XLSX/PDF exports (8 report types) |
 | POST | `/students` | Add a roster entry (no account, password or email) |
 | GET, PATCH | `/students/roster/:id` | Roster entry awaiting QR registration |
@@ -147,9 +145,6 @@ The authoritative role list for each action is `ACTIONS` in `workflow.js`. The t
 | POST | `/students/:id/transfer`, `/students/:id/vacate` | Room moves |
 | GET | `/deactivation-requests` | `status=pending\|approved\|rejected\|all` |
 | POST | `/deactivation-requests/:id/decision` | `{ decision: approve\|reject, note? }` |
-| GET | `/complaint-limits` | As `/manage`, all hostels |
-| POST | `/complaint-limits/students/:id/review` | As `/manage` |
-| POST | `/complaint-limits/students/:id/restrict`, `/unrestrict` | `{ reason }`. Only when the restriction policy is enabled in settings; emergency complaints are always accepted |
 
 ### Catalogue and structure
 | Method | Path |
@@ -163,7 +158,7 @@ The authoritative role list for each action is `ACTIONS` in `workflow.js`. The t
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/dashboard`, `/reports`, `/feedback`, `/audit-logs`, `/audit-logs/filters` | Interactive analytics |
-| GET, PUT | `/settings` | Groups: `slaHours, maxImages, autoClose, reopenWindowDays, complaintLimits, reportSchedule, emailEvents, studentLifecycle, staffSpecializations`. Send only the groups to change; object groups are merged |
+| GET, PUT | `/settings` | Groups: `slaHours, maxImages, autoClose, reopenWindowDays, reportSchedule, emailEvents, studentLifecycle, staffSpecializations`. Send only the groups to change; object groups are merged |
 | GET | `/monthly-reports` | Paginated list |
 | GET | `/monthly-reports/preview?from&to&hostelId` | Compute without saving |
 | POST | `/monthly-reports` | `{ from, to, hostelId?, sendEmail? }` manual report (never replaces the scheduled one) |
@@ -178,6 +173,10 @@ The authoritative role list for each action is `ACTIONS` in `workflow.js`. The t
 ## Reports & Analytics — `/reports`
 
 Analytics dashboards, detailed reports, PDF generation, report history, schedules and email settings for the four console roles (staff: `/reports/staff`, own figures only). Full reference, permissions and formulas: [REPORTS_API.md](../REPORTS_API.md). Student analytics: `GET /reports/students` (aggregates only; report type `students`), see [STUDENTS_API.md](../STUDENTS_API.md).
+
+## DSU GatePass — `/outpasses`, `/mentor`, `/hod`, `/dean`, `/warden`, `/admin/outpass…`
+
+Student outpasses with Mentor → HOD → Dean approval. Endpoints, filters and error codes: [outpass/API.md](outpass/API.md).
 
 ## Other
 
@@ -202,11 +201,9 @@ The brief allowed reusing existing equivalents instead of adding conflicting rou
 | `GET /api/students`, `/api/students/:id` | `GET /api/admin/students…` (admin) · `GET /api/manage/students…` (warden, scoped) |
 | `POST /api/students/:id/deactivate`, `/reactivate` | `POST /api/admin/students/:id/deactivate`, `/reactivate` |
 | `POST /api/students/bulk-deactivate` | `POST /api/admin/students/bulk-deactivation/preview`, then `POST /api/admin/students/bulk-deactivation` |
-| `GET /api/students/complaint-limit-exceeded` | `GET /api/{admin,manage}/complaint-limits?status=exceeded` |
 | `GET /api/reports/monthly`, `POST /api/reports/generate` | `GET /api/admin/monthly-reports`, `POST /api/admin/monthly-reports` |
 | `GET /api/reports/:id/download`, `POST /api/reports/:id/send` | `GET /api/admin/monthly-reports/:id/download`, `POST /api/admin/monthly-reports/:id/email` |
 | `GET /api/analytics/dashboard` | `GET /api/admin/dashboard`, `GET /api/manage/dashboard` |
 | `GET /api/analytics/hostel-wise`, `category-wise`, `staff-performance` | `GET /api/admin/reports?from&to` (all breakdowns in one call) and the monthly report data |
-| `GET/PATCH /api/settings/complaint-limits` | `GET /api/admin/settings`, `PUT /api/admin/settings { complaintLimits }` |
 | `GET/PATCH /api/settings/report-recipients` | `/api/admin/monthly-reports/recipients` (CRUD) |
 | `GET /api/settings/state-classifications` | `GET /api/admin/state-classifications`; students get them from `GET /api/student/complaint-options` |

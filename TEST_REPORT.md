@@ -1,0 +1,89 @@
+# Test reports
+
+## Student management & bulk Excel import (2026-12-06)
+
+Environment: local macOS, Node `node:test` + supertest, PostgreSQL 18 `_test` database. No email was sent: imports never send email, and the test transport is forced.
+
+| Check | Result |
+|---|---|
+| New suite `server/tests/student-import.test.js` | **38 / 38 passing** |
+| Full server suite (`cd server && npm test`) | **178 / 178 passing**, no regressions (QR registration, reports and lifecycle suites unchanged) |
+| Client lint (`npx eslint src --max-warnings=0`) | clean |
+| Client build (`npm run build`) | succeeds |
+
+The suite covers:
+
+- the mapping engine and normalisation;
+- file intake and RBAC, and the template;
+- preview with no writes, strict import with idempotency, and re-import with no duplicates;
+- duplicates, conflicts and valid-only mode; relationships and room capacity;
+- corrections and exclusion; update mode with approval; strict_new;
+- strict rollback on a concurrent change, retry, restart recovery, cancel and expiry, and compensating rollback;
+- CSV leading zeros and sheet choice; 5,000 rows (about 1.0 s);
+- manual add and edit, the directory, summary and warden scope, and exports;
+- QR registration only into the reserved room, and reserved beds counting against capacity;
+- student analytics (real counts, scope, no personal data), the Student Summary PDF, and readable labels.
+
+**Browser checks.** Headless Chrome, built client, `_test` database, 1440 px:
+
+- Students page as admin (5,020 rows) and as warden (scoped to 5).
+- Roster entry page.
+- The import wizard's mapping step, using a messy CSV with alias, suggested and unmapped columns.
+- The wizard's preview step (invalid and duplicate rows flagged) and result step (5,000 imported).
+- Import history and Student Analytics.
+
+Fixed during these checks:
+
+- raw status and source keys shown in the analytics donuts;
+- the preview's issues column was too narrow;
+- cramped summary cards;
+- small files shown as "0.00 MB";
+- "E-mail ID" was only suggested;
+- a dead "View" action on roster rows for wardens.
+
+**Not tested in the browser:**
+
+- Submitting the Add Student modal, and uploading from the UI (both covered by API tests).
+- Phone-width layout of the new pages.
+- Production-sized rosters above 5,000 rows.
+
+---
+
+## Reports & Analytics module
+
+Date: 2026-12-06. Environment: local macOS, Node with `node:test` + supertest, PostgreSQL 18 `_test` database, `EMAIL_TRANSPORT` forced to the test transport (no real email sent).
+
+### Results
+
+| Check | Result |
+|---|---|
+| New suite `server/tests/reports-analytics.test.js` | **26 / 26 passing** |
+| Full server suite (`cd server && npm test`) | **140 / 140 passing** (42 suites), no regressions |
+| Client lint (`npm run lint`) | clean |
+| Client build (`npm run build`) | succeeds |
+
+### What the new suite covers
+
+| Area | Tests |
+|---|---|
+| Calculations | KPIs from real records using the documented formulas; filters (category, priority, hostel); % change with zero or missing previous values; complaint report paging, sort and search; hostel → room drill-down; maintenance, staff and feedback reports |
+| Access control | Students and anonymous users refused; staff see only their own row; wardens see only their hostels; admin-only endpoints refuse other roles; another user's report returns 404 |
+| PDF and history | Background generation of a management PDF recorded in history; every report type renders, including an empty period; file naming |
+| Email | Unauthorised recipients rejected, authorised ones emailed once; failures back off, end as failed and retry safely; subject and body format |
+| Reliability | Recovery of a generation that crashed mid-way; append-only report audit log; retention purge removes expired files |
+| Schedules | Three default schedules exist and are disabled; cannot enable without recipients; next run computed; no duplicate period; catch-up after downtime |
+| Calendar (Asia/Kolkata) | Previous Monday–Sunday week; previous month and year, including leap years; configured local run time; presets across year boundaries |
+
+### Browser checks
+
+Headless Chrome against the built client and the `_test` database:
+- All 8 pages as **admin**, the 7 console pages as **warden**, and "My Performance" as **staff**, at 1366 px. No error states or failed API calls.
+- The dashboard at **390 px** (phone). Chart cards overflowed at first; this was fixed with `min-w-0` and re-checked.
+- Fixed during the checks: heatmap column collapse, donut legend wrapping, missing switch labels, a "0/0 accepted" history label, and staff names wrapping.
+
+### Not tested
+
+- Real SMTP delivery of a generated report. Schedules are disabled and no recipients are configured. Run *Send test email* after configuring.
+- Performance with production-sized data. The development database had no complaints.
+- Cross-browser checks beyond Chrome.
+- PDF export started from the browser UI. Generation and download are covered by API tests.

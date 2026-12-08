@@ -10,11 +10,13 @@ A web application for college hostels. Students report problems (maintenance, Fo
 | Portal | Highlights |
 |---|---|
 | **Student** (`/student`) | <ul><li>Register once by scanning the room QR code: details are checked against the college roster, then a code is sent to the college email.</li><li>Raise complaints (category → problem, priority, photos).</li><li>My Complaints, Track Complaint (progress stepper + timeline), Complaint History.</li><li>Notifications, feedback (rating), reopen if not fixed, profile.</li></ul> |
-| **Admin** (`/admin`), shared by 3 admin accounts | <ul><li>Dashboard: 8 clickable cards and 7 charts.</li><li>Complaint management: search, 10+ filters, CSV export.</li><li>Actions: review, assign/reassign, priority, remarks with visibility, approve/rework, reject, cancel, reopen.</li><li>Management: staff accounts, students, hostels → blocks → floors → rooms, room assignments and transfers, QR codes (download/print/regenerate), categories and problems.</li><li>Feedback, reports, audit log, settings.</li><li>Management users (wardens, estate managers, supervisors with scopes), departments and Food sections, student lifecycle (deactivate, bulk, requests), complaint limits, monthly reports (PDF/CSV, scheduled email), email outbox, login activity.</li></ul> |
-| **Warden** (`/warden`) | <ul><li>Dashboard and complaints for their hostel / blocks only.</li><li>Review, forward, escalate, reject, close, remarks.</li><li>Students of their hostel; recommend deactivation to the admin.</li><li>Complaint-limit monitoring and reviews.</li></ul> |
+| **Admin** (`/admin`), shared by 3 admin accounts | <ul><li>Dashboard: 8 clickable cards and 7 charts.</li><li>Complaint management: search, 10+ filters, CSV export.</li><li>Actions: review, assign/reassign, priority, remarks with visibility, approve/rework, reject, cancel, reopen.</li><li>Management: staff accounts, students, hostels → blocks → floors → rooms, room assignments and transfers, QR codes (download/print/regenerate), categories and problems.</li><li>Feedback, reports, audit log, settings.</li><li>Management users (wardens, estate managers, supervisors with scopes), departments and Food sections, student lifecycle (deactivate, bulk, requests), monthly reports (PDF/CSV, scheduled email), email outbox, login activity.</li></ul> |
+| **Warden** (`/warden`) | <ul><li>Dashboard and complaints for their hostel / blocks only.</li><li>Review, forward, escalate, reject, close, remarks.</li><li>Students of their hostel; recommend deactivation to the admin.</li></ul> |
 | **Estate Manager** (`/estate`) | <ul><li>Campus-wide (or department-scoped) dashboard with department performance, escalations and team workload.</li><li>Forward, escalate, verify, close.</li></ul> |
 | **Supervisor** (`/supervisor`) | <ul><li>Complaints routed to their departments.</li><li>Assign their department's staff, verify completed work or request rework, close.</li></ul> |
 | **Maintenance staff** (`/staff`) | <ul><li>Only their assigned complaints.</li><li>Accept, start work, remarks, completion photos.</li><li>Mark completed → goes to admin review.</li><li>In Progress and Completed Work lists, notifications.</li></ul> |
+
+**DSU GatePass** adds student outpasses: Student → Mentor → HOD → Dean → warden informed → the student generates the official PDF. Mentors, HODs and deans have their own portals (`/mentor`, `/hod`, `/dean`). See [docs/outpass/](docs/outpass/).
 
 ## Tech stack
 
@@ -65,6 +67,7 @@ Running `npm run db:setup` (or `npm run db:seed:demo`) creates:
 | Estate Manager | `EST-01` | `Demo@12345` | All departments |
 | Supervisor | `SUP-MNT`, `SUP-FOOD`, `SUP-SVC` | `Demo@12345` | Maintenance / Food / Laundry, Security and General |
 | Student | `21ITE1007` | `Demo@12345` | Aravali Boys Hostel; expected graduation this year (lifecycle demo) |
+| Mentor, HOD, Dean | `MEN-CSE`, `MEN-IT`, `HOD-CSE`, `HOD-IT`, `DEAN-SET` | `Demo@12345` | Outpass approvers for CSE and IT |
 
 Users can sign in with an **email, student register number, staff ID, admin ID or employee ID**. The app sends each user to their own portal (`/student`, `/staff`, `/admin`, `/warden`, `/estate`, `/supervisor`).
 
@@ -177,7 +180,7 @@ hostel_desk/
 | `/api/registration/*` | public: QR room look-up, identity verification, account creation |
 | `/api/files/*` | signed, expiring links to private files (complaint photos) |
 | `/api/notifications/*` | any signed-in user, own notifications only |
-| `/api/manage/*` | admin, warden, estate manager, supervisor: dashboard, complaints (+ actions), supervisors; students and complaint limits (admin, warden). Results are limited to the caller's scope |
+| `/api/manage/*` | admin, warden, estate manager, supervisor: dashboard, complaints (+ actions), supervisors; students (admin, warden). Results are limited to the caller's scope |
 | `/api/admin/*` | admins only: dashboard, complaints (+ actions), staff, students, hostels/blocks/floors, rooms, QR codes, categories/problems, feedback, reports, audit logs, settings |
 | `/api/student/*` | students only: dashboard, complaint options, own complaints (+ reopen, feedback, track), profile, room linking |
 | `/api/staff/*` | maintenance staff only: dashboard, assigned complaints (+ accept, start, remarks, photos, complete) |
@@ -236,10 +239,10 @@ Responses use one envelope: `{ success: true, data, message?, meta? }` or `{ suc
 ## Testing
 
 ```bash
-npm test
+npm test   # server tests, then client tests (Vitest, client/tests)
 ```
 
-The tests create (if needed) and **wipe** the database named in `TEST_DATABASE_URL`, plus `server/storage/test-uploads`. The name must end in `_test`, which protects your dev data. There are 114 tests across seven files (the five below, plus `email-delivery.test.js` and `six-roles.test.js`, which cover the roles, scopes, Food/Laundry routing, the full verify/confirm/close flow, reopen cycles, complaint limits, student lifecycle, management users, monthly reports, auto-close and the email outbox).
+The tests create (if needed) and **wipe** the database named in `TEST_DATABASE_URL`, plus `server/storage/test-uploads`. The name must end in `_test`, which protects your dev data. There are 114 tests across seven files (the five below, plus `email-delivery.test.js` and `six-roles.test.js`, which cover the roles, scopes, Food/Laundry routing, the full verify/confirm/close flow, reopen cycles, student lifecycle, management users, monthly reports, auto-close and the email outbox).
 
 **`auth.test.js`:**
 - sign-in by each identifier type
@@ -296,7 +299,16 @@ The tests create (if needed) and **wipe** the database named in `TEST_DATABASE_U
 4. **Configure:**
    - Create the real wardens (with their hostels), estate manager and supervisors (with departments) under **Admin → Management Users**.
    - Set each department's default supervisor under **Admin → Departments**.
-   - Review **Settings**: closing and reopen window, complaint limits, report schedule, email events and student lifecycle.
+   - Review **Settings**: closing and reopen window, report schedule, email events and student lifecycle.
    - Add report recipients under **Monthly Reports**.
 5. **Environment:** set `APP_TIMEZONE` (default `Asia/Kolkata`). Keep `JOBS_ENABLED=true` on at least one instance, or run `npm run jobs:run` from cron. The SMTP settings must be real for emails to send (see `server/.env.example`).
 6. **Rollback:** restore the backup (see [docs/DATABASE.md](docs/DATABASE.md#backups-and-rollback)).
+
+### Adding DSU GatePass to an existing installation
+
+1. **Back up:** `cd server && npm run db:backup`.
+2. **Migrate:** `npm run db:migrate` applies `008_outpass_gatepass.sql`, which only adds.
+3. **Build and restart:** `npm run build` in the repository root, then restart the API. `JOBS_ENABLED=true` (or `npm run jobs:run` from cron) is needed for expiry and scheduled reports.
+4. **Set `APP_PUBLIC_URL`** to the address users open. Email links use it.
+5. **Create the approvers** and assign them, then run one application end to end: [docs/outpass/PLAN.md](docs/outpass/PLAN.md#what-has-to-happen-before-students-can-use-it).
+6. **Rollback:** restore the backup, or see [docs/outpass/DATABASE.md](docs/outpass/DATABASE.md#rollback).
