@@ -189,7 +189,7 @@ export async function updateRoom(actor, roomId, input) {
 
 async function requireStudent(studentId, db) {
   const { rows } = await db.query(
-    `SELECT u.id, u.full_name, u.is_active, s.register_number
+    `SELECT u.id, u.full_name, u.is_active, s.register_number, s.account_status
        FROM students s JOIN users u ON u.id = s.user_id WHERE s.user_id = $1 AND u.deleted_at IS NULL`,
     [studentId],
   );
@@ -208,6 +208,9 @@ async function lockRoomWithSpace(roomId, db) {
 export async function assignStudent(actor, roomId, { studentId, notes }) {
   await withTransaction(async (db) => {
     const student = await requireStudent(studentId, db);
+    if (student.account_status === 'deactivated') {
+      throw ApiError.conflict(`${student.full_name}'s account is deactivated. Reactivate it before assigning a room.`, 'STUDENT_DEACTIVATED');
+    }
     if (await roomsRepository.findCurrentAssignment(studentId, db)) {
       throw ApiError.conflict(`${student.full_name} already has a room. Use "Transfer" to move them.`, 'ALREADY_HAS_ROOM');
     }

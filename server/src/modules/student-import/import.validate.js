@@ -18,7 +18,7 @@ const blockKey = (s) => locKey(s).replace(/^block\s*/, '');
 const looseRoom = (s) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 export async function loadReferences(db) {
-  const [hostels, blocks, rooms, reservations, departments] = await Promise.all([
+  const [hostels, blocks, rooms, reservations, departments, schools, faculty, wardenScopes, hods, deans, classMentors] = await Promise.all([
     db.query('SELECT id, name, code, is_active FROM hostels WHERE deleted_at IS NULL'),
     db.query('SELECT id, hostel_id, name, code, is_active FROM blocks WHERE deleted_at IS NULL'),
     db.query(
@@ -27,7 +27,14 @@ export async function loadReferences(db) {
          FROM rooms r JOIN floors f ON f.id = r.floor_id WHERE r.deleted_at IS NULL`,
     ),
     db.query(`SELECT sr.id, sr.allocated_room_id FROM student_registry sr WHERE sr.allocated_room_id IS NOT NULL AND sr.is_active AND ${ROSTER_UNREGISTERED}`),
-    db.query('SELECT id, name, code, aliases, is_active FROM academic_departments WHERE deleted_at IS NULL'),
+    db.query('SELECT id, name, code, aliases, is_active, school_id FROM academic_departments WHERE deleted_at IS NULL'),
+    db.query('SELECT id, name, code FROM schools WHERE deleted_at IS NULL'),
+    db.query(`SELECT u.id, u.full_name, u.email, m.role::text AS role, m.employee_code, u.is_active FROM management_staff m JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
+               WHERE m.role::text IN ('mentor', 'hod', 'dean', 'warden')`),
+    db.query('SELECT user_id, hostel_id, block_id FROM management_hostel_scopes'),
+    db.query('SELECT department_id, hod_id FROM hod_assignments WHERE ended_at IS NULL'),
+    db.query('SELECT school_id, dean_id FROM dean_assignments WHERE ended_at IS NULL'),
+    db.query('SELECT department_id, academic_year, section, mentor_id FROM mentor_assignments WHERE ended_at IS NULL AND department_id IS NOT NULL'),
   ]);
   const blockMap = new Map(blocks.rows.map((b) => [b.id, { ...b, rooms: [] }]));
   const hostelList = hostels.rows.map((h) => ({ ...h, blocks: blocks.rows.filter((b) => b.hostel_id === h.id).map((b) => blockMap.get(b.id)) }));
@@ -40,7 +47,10 @@ export async function loadReferences(db) {
     block?.rooms.push(full);
   }
   for (const r of reservations.rows) roomMap.get(r.allocated_room_id)?.reservedBy.add(r.id);
-  return { hostels: hostelList, rooms: roomMap, departments: departments.rows };
+  return {
+    hostels: hostelList, rooms: roomMap, departments: departments.rows, schools: schools.rows, faculty: faculty.rows, wardenScopes: wardenScopes.rows,
+    hods: hods.rows, deans: deans.rows, classMentors: classMentors.rows,
+  };
 }
 
 export const roomLabel = (room) => `${room.hostel?.code ?? '?'} · ${room.block?.name ?? '?'} · Room ${room.room_number}`;
@@ -60,6 +70,59 @@ export function resolveDepartment(text, departments) {
   }
   if (!unique[0].is_active) return { error: { code: 'inactive_department', message: `Department "${unique[0].name}" is inactive.` } };
   return { department: unique[0] };
+}
+
+const FACULTY_LABELS = { mentor: 'mentor', hod: 'HOD', dean: 'dean', warden: 'hostel warden' };
+
+/** Resolve an employee ID, email or exact name to one active account with the given role. Similar names are never guessed. */
+export function resolveFaculty(text, role, refs) {
+  const key = locKey(text);
+  const people = refs.faculty.filter((f) => f.role === role);
+  const exact = people.filter((f) => locKey(f.employee_code) === key || locKey(f.email) === key);
+  const hits = exact.length ? exact : people.filter((f) => locKey(f.full_name) === key);
+  const label = FACULTY_LABELS[role];
+  if (hits.length > 1) return { error: { code: 'ambiguous_faculty', message: `"${text}" matches more than one ${label}.`, suggestion: `Use the employee ID: ${hits.map((f) => f.employee_code).join(' or ')}.` } };
+  if (!hits.length) return { error: { code: 'unknown_faculty', message: `No ${label} account matches "${text}".`, suggestion: 'Use the employee ID, email or exact name of an existing account.' } };
+  if (!hits[0].is_active) return { error: { code: 'inactive_faculty', message: `The ${label} account of ${hits[0].full_name} is inactive.` } };
+  return { person: hits[0] };
+}
+
+/** Check the outpass columns against the faculty assignments. Only the mentor is written by the import. */
+function checkAuthorities({ normalized, resolved, refs, add }) {
+  const department = refs.departments.find((d) => d.id === resolved.departmentId);
+  const nameOf = (id) => refs.faculty.find((f) => f.id === id)?.full_name;
+  const find = (role) => {
+    if (!normalized[role]) return null;
+    const { person, error } = resolveFaculty(normalized[role], role, refs);
+    if (error) add(role, error.code, 'error', error.message, error.suggestion);
+    return person ?? null;
+  };
+  if (normalized.school) {
+    const school = refs.schools.find((s) => [s.name, s.code].some((v) => deptKey(v) === deptKey(normalized.school)));
+    if (!school) add('school', 'unknown_school', 'error', `School "${normalized.school}" does not exist.`, 'Add it under Faculty Assignments, or correct the name.');
+    else if (department && department.school_id !== school.id) {
+      add('school', 'school_mismatch', 'error', `${department.name} does not belong to ${school.name}.`, 'Correct the row, or move the department under Faculty Assignments.');
+    }
+  }
+  const compare = (role, person, expected, scope) => {
+    if (!person || !department || person.id === expected) return;
+    add(role, 'authority_mismatch', 'error', expected ? `The ${FACULTY_LABELS[role]} of ${scope} is ${nameOf(expected)}, not ${person.full_name}.` : `${scope} has no ${FACULTY_LABELS[role]} assigned.`,
+      'Correct the row, or change the assignment under Faculty Assignments.');
+  };
+  compare('hod', find('hod'), refs.hods.find((h) => h.department_id === department?.id)?.hod_id, department?.name);
+  const dean = refs.deans.find((d) => d.school_id !== null && d.school_id === department?.school_id) ?? refs.deans.find((d) => d.school_id === null);
+  compare('dean', find('dean'), dean?.dean_id, department?.name);
+  const warden = find('warden');
+  if (warden && !resolved.roomId) add('warden', 'warden_not_checked', 'warning', 'The warden cannot be checked without a room. Wardens are assigned by hostel.');
+  else if (warden && !refs.wardenScopes.some((s) => s.user_id === warden.id && s.hostel_id === resolved.hostelId && (s.block_id === null || s.block_id === resolved.blockId))) {
+    add('warden', 'authority_mismatch', 'error', `${warden.full_name} is not a warden of ${resolved.room}.`, 'Correct the row, or change the warden’s hostels under Management Users.');
+  }
+  const mentor = find('mentor');
+  if (mentor) {
+    const classes = refs.classMentors.filter((c) => c.department_id === department?.id && c.academic_year === normalized.academic_year);
+    const own = classes.find((c) => c.section && c.section === normalized.section) ?? classes.find((c) => !c.section);
+    Object.assign(resolved, { mentorId: mentor.id, mentor: mentor.full_name, classMentorId: own?.mentor_id ?? null });
+  }
 }
 
 /**
@@ -127,13 +190,15 @@ export async function loadIdentities(db, registerNumbers, emails) {
   const [roster, accounts] = await Promise.all([
     db.query(
       `SELECT sr.id, sr.register_number, sr.full_name, sr.email, sr.mobile, sr.alternate_mobile, sr.department, sr.academic_year,
-              sr.course, sr.batch, sr.admission_date, sr.expected_graduation_date, sr.allocated_room_id, sr.bed_number, sr.is_active, sr.source
+              sr.course, sr.batch, sr.section, sr.admission_date, sr.expected_graduation_date, sr.allocated_room_id, sr.bed_number, sr.is_active, sr.source,
+              (SELECT ma.mentor_id FROM mentor_assignments ma WHERE ma.registry_id = sr.id AND ma.ended_at IS NULL) AS mentor_id
          FROM student_registry sr WHERE sr.register_number = ANY($1::text[]) OR sr.email = ANY($2::text[])`,
       [registerNumbers, emails],
     ),
     db.query(
       `SELECT u.id, u.role, u.email, u.full_name, u.mobile, s.register_number, s.registry_id, s.department, s.academic_year, s.course,
-              s.batch, s.admission_date, s.expected_graduation_date, s.alternate_mobile, s.bed_number, ra.room_id
+              s.batch, s.section, s.admission_date, s.expected_graduation_date, s.alternate_mobile, s.bed_number, ra.room_id,
+              (SELECT v.mentor_id FROM student_outpass_authorities v WHERE v.student_id = s.user_id AND v.mentor_source = 'student') AS mentor_id
          FROM users u
          LEFT JOIN students s ON s.user_id = u.id
          LEFT JOIN room_assignments ra ON ra.student_id = u.id AND ra.vacated_at IS NULL
@@ -177,10 +242,13 @@ const CURRENT = {
   academic_year: (r, a) => a?.academic_year ?? r?.academic_year,
   course: (r, a) => (a ? a.course : r?.course),
   batch: (r, a) => (a ? a.batch : r?.batch),
+  section: (r, a) => (a ? a.section : r?.section),
   admission_date: (r, a) => (a ? a.admission_date : r?.admission_date),
   expected_graduation: (r, a) => (a ? a.expected_graduation_date : r?.expected_graduation_date),
   bed_number: (r, a) => (a ? a.bed_number : r?.bed_number),
   room: (r, a) => (a ? a.room_id : r?.allocated_room_id) ?? null,
+  // The student's own mentor assignment; a class mentor is not a property of the student.
+  mentor: (r, a) => (a ? a.mentor_id : r?.mentor_id) ?? null,
 };
 
 /**
@@ -246,6 +314,8 @@ export function validateRows({ rows, columns, headers, mode, settings, refs, ide
         settings.requireRoom ? 'A room allocation is required.' : 'No room allocated; the student will choose a room when registering by QR.');
     }
 
+    checkAuthorities({ normalized, resolved, refs, add });
+
     // ─── Duplicates and identity ───
     const reg = normalized.register_number;
     const email = normalized.email;
@@ -280,12 +350,14 @@ export function validateRows({ rows, columns, headers, mode, settings, refs, ide
         else if (mode === 'skip') action = 'skip';
         else {
           action = 'update';
-          const incoming = { ...normalized, department: resolved.department ?? normalized.department, expected_graduation: normalized.expected_graduation, room: resolved.roomId };
+          const incoming = { ...normalized, department: resolved.department ?? normalized.department, expected_graduation: normalized.expected_graduation, room: resolved.roomId, mentor: resolved.mentorId };
           for (const field of Object.keys(CURRENT)) {
             if (incoming[field] === undefined || incoming[field] === null) continue; // empty cells never overwrite
             const current = CURRENT[field](roster, account) ?? null;
             const cur = current instanceof Date ? current.toISOString().slice(0, 10) : current;
             if (String(cur ?? '') === String(incoming[field])) continue;
+            // Naming the class mentor needs no individual assignment.
+            if (field === 'mentor' && cur === null && resolved.classMentorId === incoming.mentor) continue;
             const sensitive = SENSITIVE_FIELDS.includes(field);
             changes[field] = { current: cur, incoming: incoming[field], sensitive, approved: sensitive ? Boolean(row.changes?.[field]?.approved) : true };
           }
@@ -359,6 +431,7 @@ export function summarise(rows) {
     missingRequired: count((r) => hasCode(r, ['required'])),
     invalidRooms: count((r) => hasCode(r, ['unknown_room', 'unknown_block', 'unknown_hostel', 'room_full', 'inactive_room', 'inactive_block', 'inactive_hostel', 'floor_mismatch', 'block_required', 'incomplete_location'])),
     unresolvedDepartments: count((r) => hasCode(r, ['unknown_department', 'ambiguous_department', 'inactive_department'])),
+    unresolvedFaculty: count((r) => hasCode(r, ['unknown_faculty', 'ambiguous_faculty', 'inactive_faculty', 'authority_mismatch', 'unknown_school', 'school_mismatch'])),
     readyToImport: count((r) => ['ready', 'warning', 'update'].includes(r.status)),
   };
 }

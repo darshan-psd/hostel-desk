@@ -116,16 +116,16 @@ export async function buildStudentReport(report, query, scope) {
       );
       const stats = new Map(rows.map((r) => [r.student_id, r]));
       const list = items.filter((s) => stats.has(s.id) && s.kind === 'account').sort((a, b) => stats.get(b.id).total - stats.get(a.id).total);
-      return { title, headers: ['Register number', 'Name', 'Room', 'Complaints', 'Pending', 'Resolved', 'Reopened', 'Last complaint', 'Restricted'],
+      return { title, headers: ['Register number', 'Name', 'Room', 'Complaints', 'Pending', 'Resolved', 'Reopened', 'Last complaint'],
         rows: list.map((s) => {
           const c = stats.get(s.id);
-          return [s.registerNumber, s.fullName, room(s), Number(c.total), Number(c.pending), Number(c.resolved), Number(c.reopened), formatInstitutionDateTime(c.last), s.complaintRestricted ? 'Yes' : 'No'];
+          return [s.registerNumber, s.fullName, room(s), Number(c.total), Number(c.pending), Number(c.resolved), Number(c.reopened), formatInstitutionDateTime(c.last)];
         }) };
     }
     default:
-      return { title, headers: ['Register number', 'Name', 'Email', 'Phone', 'Alternate phone', 'Department', 'Course', 'Year', 'Batch', 'Hostel', 'Block', 'Floor', 'Room', 'Bed',
+      return { title, headers: ['Register number', 'Name', 'Email', 'Phone', 'Alternate phone', 'Department', 'Course', 'Year', 'Section', 'Batch', 'Hostel', 'Block', 'Floor', 'Room', 'Bed',
         'Account status', 'Academic status', 'Source', 'Admission date', 'Expected graduation', 'Complaints', 'Last sign-in'],
-      rows: items.map((s) => [s.registerNumber, s.fullName, s.email, s.mobile, s.alternateMobile ?? '', s.department, s.course ?? '', s.academicYear, s.batch ?? '',
+      rows: items.map((s) => [s.registerNumber, s.fullName, s.email, s.mobile, s.alternateMobile ?? '', s.department, s.course ?? '', s.academicYear, s.section ?? '', s.batch ?? '',
         s.room?.hostel.code ?? '', s.room?.block.name ?? '', s.room?.floor.number ?? '', s.room?.roomNumber ?? '', s.bedNumber ?? '',
         STATUS[s.accountStatus] ?? s.accountStatus, s.academicStatus ?? '', SOURCE[s.source] ?? s.source, date(s.admissionDate), date(s.expectedGraduationDate),
         s.complaintCount, s.lastLoginAt ? formatInstitutionDateTime(s.lastLoginAt) : 'Never']) };

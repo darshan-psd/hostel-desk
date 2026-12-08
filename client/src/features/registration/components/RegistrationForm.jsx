@@ -14,7 +14,7 @@ import { getErrorCode, getErrorMessage, getFieldErrors } from '@/utils/errors.js
 import { formatAcademicYear } from '@/utils/format.js';
 import RoomSummaryCard from './RoomSummaryCard.jsx';
 
-const YEARS = [1, 2, 3, 4, 5].map((year) => ({ value: year, label: formatAcademicYear(year) }));
+const YEARS = [1, 2, 3, 4, 5, 6].map((year) => ({ value: year, label: formatAcademicYear(year) }));
 const SIGN_IN_CODES = ['ALREADY_REGISTERED', 'EMAIL_IN_USE'];
 const PLACEMENT_FIELDS = ['roomNumber', 'blockCode', 'qrToken', 'hostelQrToken'];
 

@@ -19,6 +19,6 @@ router.get('/dashboard', attachScope, async (req, res) => {
 });
 router.use('/complaints', complaintsRoutes);
 router.use(manageStudentsRouter); // /students/summary (before /students/:id)
-router.use(manageSharedRouter); // /supervisors, /students…, /complaint-limits
+router.use(manageSharedRouter); // /supervisors, /students…
 
 export default router;

@@ -41,7 +41,6 @@ const SUMMARY_ROWS = [
   ['Average resolution time (hours)', 'avgResolutionHours'],
   ['Feedback received', 'feedbackCount'],
   ['Average rating (1–5)', 'avgRating'],
-  ['Students at / over complaint limit', 'studentsOverLimit'],
 ];
 
 /** Flat, multi-section CSV (one header row per section) that opens cleanly in Excel / Sheets. */
@@ -73,8 +72,6 @@ export function reportToCsv(report) {
     report.supervisors.map((s) => [s.name, s.verifiedWork, s.reworkRequested, s.assignmentsMade, s.closed]));
   section('Food complaints by regional classification', ['Classification', 'Complaints', 'Resolved'], report.food.map((r) => [r.name, r.total, r.resolved]));
   section('Laundry complaints', ['Issue', 'Complaints', 'Resolved'], report.laundry.map((r) => [r.name, r.total, r.resolved]));
-  section('Students at or over the complaint limit', ['Student', 'Register number', 'Hostel', 'Complaints', 'Limit', 'Status'],
-    report.complaintLimits.students.map((s) => [s.name, s.registerNumber, s.hostel, s.count, s.limit, s.status]));
   section('Student feedback', ['Rating', 'Responses'], [5, 4, 3, 2, 1].map((r) => [`${r} star`, report.feedback.ratings[r] ?? 0]));
   section('Six-month trend', ['Month', 'Submitted', 'Resolved', 'Reopened', 'Avg resolution (h)'],
     report.trend.map((t) => [t.month, t.submitted, t.resolved, t.reopened, t.avg_resolution_hours ?? '']));
@@ -227,13 +224,6 @@ export function reportToPdf(report, { title = 'Hostel Help Desk — Monthly Comp
 
     heading('Laundry complaints');
     table(['Issue', 'Complaints', 'Resolved'], report.laundry.map((r) => [r.name, r.total, r.resolved]), [0.6, 0.2, 0.2]);
-
-    heading('Students at or over the complaint limit');
-    doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text('Monitoring only — no student is blocked automatically.', 40);
-    doc.moveDown(0.3).fillColor('#0f172a');
-    table(['Student', 'Register no.', 'Hostel', 'Count', 'Limit', 'Status'],
-      report.complaintLimits.students.map((r) => [r.name, r.registerNumber, r.hostel, r.count, r.limit, r.status.replace('_', ' ')]),
-      [0.3, 0.2, 0.12, 0.12, 0.12, 0.14]);
 
     heading('Student satisfaction');
     table(['Rating', 'Responses'], [5, 4, 3, 2, 1].map((r) => [`${r} star`, report.feedback.ratings[r] ?? 0]), [0.7, 0.3]);

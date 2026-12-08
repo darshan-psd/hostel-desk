@@ -1,6 +1,7 @@
 import { pool, withTransaction } from '../../config/db.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { likePattern, pageMeta, pagination } from '../../utils/request.js';
+import { localSql } from '../../utils/time.js';
 import { studentScopeSql } from '../access/scope.js';
 import { recordAdminAction } from '../audit/audit.service.js';
 import { NORMALISERS, textCell } from '../student-import/import.normalize.js';
@@ -28,8 +29,8 @@ const ROOM_COLUMNS = `r.id AS room_id, r.room_number, f.id AS floor_id, f.floor_
 export const DIRECTORY_CTE = `
   dir AS (
     SELECT 'account'::text AS kind, u.id, COALESCE(s.registry_id, sr.id) AS registry_id, u.full_name, s.register_number, u.email, u.mobile,
-           s.alternate_mobile, s.department, s.academic_year, s.course, s.batch, s.admission_date, s.expected_graduation_date,
-           s.academic_status, s.account_status, s.complaint_restricted, u.last_login_at, u.created_at, s.bed_number, s.verified_at,
+           s.alternate_mobile, s.department, s.academic_year, s.course, s.batch, s.section, s.admission_date, s.expected_graduation_date,
+           s.academic_status, s.account_status, u.last_login_at, u.created_at, s.bed_number, s.verified_at,
            CASE WHEN sr.source IN ('manual', 'excel') THEN sr.source ELSE 'qr' END AS source, TRUE AS registered,
            ${ROOM_COLUMNS},
            (SELECT count(*) FROM complaints c WHERE c.student_id = u.id AND c.deleted_at IS NULL) AS complaint_count
@@ -40,8 +41,8 @@ export const DIRECTORY_CTE = `
       ${ROOM_JOINS('ra.room_id')}
     UNION ALL
     SELECT 'roster', sr.id, sr.id, sr.full_name, sr.register_number, sr.email, sr.mobile, sr.alternate_mobile, sr.department,
-           sr.academic_year, sr.course, sr.batch, sr.admission_date, sr.expected_graduation_date, NULL,
-           CASE WHEN sr.is_active THEN 'awaiting_registration' ELSE 'inactive' END, FALSE, NULL, sr.created_at, sr.bed_number, NULL,
+           sr.academic_year, sr.course, sr.batch, sr.section, sr.admission_date, sr.expected_graduation_date, NULL,
+           CASE WHEN sr.is_active THEN 'awaiting_registration' ELSE 'inactive' END, NULL, sr.created_at, sr.bed_number, NULL,
            sr.source, FALSE, ${ROOM_COLUMNS}, 0
       FROM student_registry sr
       ${ROOM_JOINS('sr.allocated_room_id')}
@@ -69,11 +70,11 @@ export function toDirectoryDto(row) {
     academicYear: row.academic_year,
     course: row.course,
     batch: row.batch,
+    section: row.section,
     admissionDate: row.admission_date,
     expectedGraduationDate: row.expected_graduation_date,
     academicStatus: row.academic_status,
     accountStatus: row.account_status,
-    complaintRestricted: row.complaint_restricted,
     lastLoginAt: row.last_login_at,
     createdAt: row.created_at,
     source: row.source,
@@ -114,9 +115,12 @@ export function directoryWhere(query, scope, add) {
   eq('source', query.source);
   if (query.admissionYear) where.push(`extract(year from dir.admission_date) = ${add(query.admissionYear)}`);
   if (query.roomStatus === 'assigned') where.push('dir.room_id IS NOT NULL');
-  if (query.roomStatus === 'unassigned') where.push('dir.room_id IS NULL');
-  if (query.restricted) where.push('dir.complaint_restricted');
-  if (query.lifecycle === 'graduating') where.push("dir.account_status = 'active' AND dir.expected_graduation_date <= current_date + 60");
+  if (query.roomStatus === 'unassigned') {
+    where.push('dir.room_id IS NULL');
+    // Same rule as the "Without room" count: students who left don't need a room. An explicit status filter wins.
+    if (!query.accountStatus) where.push("dir.account_status IN ('active', 'awaiting_registration')");
+  }
+  if (query.lifecycle === 'graduating') where.push(`dir.account_status = 'active' AND dir.expected_graduation_date <= ${localSql('now()')}::date + 60`);
   const scopeSql = studentScopeSql(scope, add, { hostel: 'dir.hostel_id', block: 'dir.block_id' });
   if (scopeSql) where.push(scopeSql);
   return where;
@@ -159,7 +163,6 @@ export async function directorySummary(scope = { all: true }) {
             count(*) FILTER (WHERE account_status = 'awaiting_registration') AS awaiting,
             count(*) FILTER (WHERE room_id IS NOT NULL) AS with_room,
             count(*) FILTER (WHERE room_id IS NULL AND account_status IN ('active', 'awaiting_registration')) AS without_room,
-            count(*) FILTER (WHERE complaint_restricted) AS restricted,
             count(*) FILTER (WHERE source = 'excel') AS excel,
             count(*) FILTER (WHERE source = 'qr') AS qr,
             count(*) FILTER (WHERE source = 'manual') AS manual
@@ -179,6 +182,7 @@ const FIELD_RULES = {
   alternateMobile: ['phone', 'Alternate phone'],
   course: ['text', 'Course', 80],
   batch: ['text', 'Batch', 40],
+  section: ['section', 'Section'],
   bedNumber: ['text', 'Bed number', 10],
   admissionDate: ['date', 'Admission date'],
   expectedGraduationDate: ['graduation', 'Expected graduation'],
@@ -306,10 +310,10 @@ export async function createStudent(actor, input) {
     try {
       ({ rows } = await db.query(
         `INSERT INTO student_registry (register_number, full_name, department, academic_year, email, mobile, alternate_mobile, course, batch,
-                                       admission_date, expected_graduation_date, allocated_room_id, bed_number, is_active, source, created_by, updated_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'manual',$15,$15) RETURNING id`,
+                                       admission_date, expected_graduation_date, allocated_room_id, bed_number, is_active, source, created_by, updated_by, section)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'manual',$15,$15,$16) RETURNING id`,
         [v.registerNumber, v.fullName, v.department, v.academicYear, v.email, v.mobile, v.alternateMobile ?? null, v.course ?? null, v.batch ?? null,
-          v.admissionDate ?? null, v.expectedGraduationDate ?? null, input.roomId ?? null, v.bedNumber ?? null, input.accountStatus !== 'inactive', actor.id],
+          v.admissionDate ?? null, v.expectedGraduationDate ?? null, input.roomId ?? null, v.bedNumber ?? null, input.accountStatus !== 'inactive', actor.id, v.section ?? null],
       ));
     } catch (err) {
       if (err.code === '23505') throw ApiError.conflict('A student with this register number or email already exists.', 'DUPLICATE_STUDENT');
@@ -326,7 +330,7 @@ export async function createStudent(actor, input) {
 
 const ROSTER_COLUMNS = {
   fullName: 'full_name', registerNumber: 'register_number', email: 'email', mobile: 'mobile', alternateMobile: 'alternate_mobile',
-  department: 'department', academicYear: 'academic_year', course: 'course', batch: 'batch', admissionDate: 'admission_date',
+  department: 'department', academicYear: 'academic_year', course: 'course', batch: 'batch', section: 'section', admissionDate: 'admission_date',
   expectedGraduationDate: 'expected_graduation_date', bedNumber: 'bed_number',
 };
 
@@ -378,7 +382,7 @@ export async function setRosterStatus(actor, registryId, { active, reason }) {
 const ACCOUNT_COLUMNS = {
   fullName: ['users', 'full_name'], email: ['users', 'email'], mobile: ['users', 'mobile'],
   alternateMobile: ['students', 'alternate_mobile'], department: ['students', 'department'], academicYear: ['students', 'academic_year'],
-  course: ['students', 'course'], batch: ['students', 'batch'], admissionDate: ['students', 'admission_date'],
+  course: ['students', 'course'], batch: ['students', 'batch'], section: ['students', 'section'], admissionDate: ['students', 'admission_date'],
   expectedGraduationDate: ['students', 'expected_graduation_date'], bedNumber: ['students', 'bed_number'],
 };
 

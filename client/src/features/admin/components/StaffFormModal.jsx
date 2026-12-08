@@ -24,6 +24,8 @@ function validate(values, isNew) {
 export default function StaffFormModal({ staff, lookups, onClose, onSubmit }) {
   const isNew = !staff;
   const hostels = lookups?.hostels ?? [];
+  const departments = (lookups?.departments ?? []).filter((department) => department.isActive || department.id === staff?.departmentId);
+  const specializations = [...new Set([...(lookups?.staffSpecializations ?? []), staff?.specialization].filter(Boolean))];
   return (
     <EntityFormModal
       open
@@ -38,7 +40,8 @@ export default function StaffFormModal({ staff, lookups, onClose, onSubmit }) {
         email: staff?.email ?? '',
         mobile: staff?.mobile ?? '',
         categoryId: staff?.category?.id ?? '',
-        department: staff?.department ?? '',
+        departmentId: staff?.departmentId ?? '',
+        specialization: staff?.specialization ?? '',
         hostelId: staff?.hostel?.id ?? '',
         blockId: staff?.block?.id ?? '',
         availability: staff?.availability ?? 'available',
@@ -53,7 +56,8 @@ export default function StaffFormModal({ staff, lookups, onClose, onSubmit }) {
           email: values.email.trim(),
           mobile: values.mobile.trim(),
           categoryId: values.categoryId ? Number(values.categoryId) : null,
-          department: values.department.trim() || null,
+          departmentId: values.departmentId ? Number(values.departmentId) : null,
+          specialization: values.specialization || null,
           hostelId: values.hostelId ? Number(values.hostelId) : null,
           blockId: values.blockId ? Number(values.blockId) : null,
           availability: values.availability,
@@ -78,10 +82,23 @@ export default function StaffFormModal({ staff, lookups, onClose, onSubmit }) {
               <Input id="staff-mobile" type="tel" value={values.mobile} onChange={set('mobile')} error={errors.mobile} />
             </FormField>
             <FormField label="Maintenance category" htmlFor="staff-category" error={errors.categoryId}>
-              <Select id="staff-category" placeholder="General (any)" options={toOptions(lookups?.categories)} value={values.categoryId} onChange={set('categoryId')} />
+              <Select
+                id="staff-category"
+                placeholder="General (any)"
+                options={toOptions(lookups?.categories)}
+                value={values.categoryId}
+                onChange={(event) => {
+                  set('categoryId')(event);
+                  const category = lookups?.categories?.find((item) => String(item.id) === event.target.value);
+                  if (departments.some((department) => department.id === category?.departmentId)) set('departmentId')(category.departmentId);
+                }}
+              />
             </FormField>
-            <FormField label="Department" htmlFor="staff-department" error={errors.department}>
-              <Input id="staff-department" value={values.department} onChange={set('department')} placeholder="e.g. Electrical Maintenance" />
+            <FormField label="Department" htmlFor="staff-department" error={errors.departmentId} hint="Its supervisor can assign work to them.">
+              <Select id="staff-department" placeholder="None (any supervisor)" options={toOptions(departments)} value={values.departmentId} onChange={set('departmentId')} />
+            </FormField>
+            <FormField label="Specialization" htmlFor="staff-specialization" error={errors.specialization}>
+              <Select id="staff-specialization" placeholder="Not set" options={specializations.map((value) => ({ value, label: value }))} value={values.specialization} onChange={set('specialization')} />
             </FormField>
             <FormField label="Assigned hostel" htmlFor="staff-hostel" error={errors.hostelId}>
               <Select

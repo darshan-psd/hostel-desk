@@ -11,7 +11,7 @@ import { FilterBar, FilterSelect } from '@/components/ui/FilterBar.jsx';
 import PageHeader from '@/components/ui/PageHeader.jsx';
 import Pagination from '@/components/ui/Pagination.jsx';
 import SearchBar from '@/components/ui/SearchBar.jsx';
-import { MANAGED_ROLES, ROLE_META } from '@/constants/roles.js';
+import { ACADEMIC_ROLES, MANAGED_ROLES, ROLE_META } from '@/constants/roles.js';
 import { useAsync } from '@/hooks/useAsync.js';
 import { useAuth } from '@/hooks/useAuth.js';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle.js';
@@ -25,7 +25,7 @@ import { useLookups } from '../hooks/useLookups.js';
 import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
 
 const PAGE_SIZE = DEFAULT_PAGE_SIZE;
-const ROLE_TONES = { admin: 'indigo', warden: 'violet', estate_manager: 'teal', supervisor: 'blue' };
+const ROLE_TONES = { admin: 'indigo', warden: 'violet', estate_manager: 'teal', supervisor: 'blue', mentor: 'cyan', hod: 'orange', dean: 'rose' };
 
 const scopeText = (user) => {
   const hostels = user.hostelScopes?.map((scope) => (scope.blockName ? `${scope.hostelCode} · ${scope.blockName}` : scope.hostelCode)) ?? [];
@@ -33,17 +33,21 @@ const scopeText = (user) => {
   const parts = [...hostels, ...departments];
   if (parts.length) return parts.join(', ');
   if (user.role === 'admin' || user.role === 'estate_manager') return 'Everything';
+  if (ACADEMIC_ROLES.includes(user.role)) return 'Set under Faculty Assignments';
   return user.role === 'warden' ? 'No hostel assigned' : 'Directly assigned complaints';
 };
 
-/** Admin, Warden, Estate Manager and Supervisor accounts with their scopes. */
-export default function UsersPage() {
-  useDocumentTitle('Management users');
+const PLURAL = { mentor: 'Mentors', hod: 'Heads of Department', dean: 'Deans', warden: 'Hostel Wardens' };
+
+/** Management accounts with their scopes. `role` limits the page to one kind of account. */
+export default function UsersPage({ role }) {
+  const title = PLURAL[role] ?? 'Management users';
+  useDocumentTitle(title);
   const toast = useToast();
   const { user: me } = useAuth();
   const lookups = useLookups();
   const { filters, page, update, setPage, clear, activeCount, queryKey } = useFilters(['search', 'role', 'status']);
-  const { data, loading, error, reload } = useAsync((signal) => adminApi.users.list({ ...filters, page, pageSize: PAGE_SIZE }, { signal }), [queryKey]);
+  const { data, loading, error, reload } = useAsync((signal) => adminApi.users.list({ ...filters, ...(role && { role }), page, pageSize: PAGE_SIZE }, { signal }), [queryKey, role]);
   const [dialog, setDialog] = useState(null);
   const [password, setPassword] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -121,17 +125,26 @@ export default function UsersPage() {
   return (
     <>
       <PageHeader
-        title="Management users"
-        description="Admins, wardens, estate managers and supervisors. Each sees only their own hostels or departments."
+        title={title}
+        description={
+          ACADEMIC_ROLES.includes(role)
+            ? 'Create the accounts here, then choose who they approve for under Faculty Assignments.'
+            : role === 'warden'
+              ? 'A warden is told about approved outpasses of the hostels in their scope.'
+              : 'Admins, wardens, estate managers, supervisors, mentors, HODs and deans. Each sees only their own hostels, departments or students.'
+        }
         actions={
-          <Button leftIcon={UserPlus} onClick={() => setDialog({ type: 'create' })}>
-            Add user
-          </Button>
+          <>
+            {ACADEMIC_ROLES.includes(role) && <Button variant="secondary" to={`/admin/outpass-assignments?tab=${role}`}>Faculty assignments</Button>}
+            <Button leftIcon={UserPlus} onClick={() => setDialog({ type: 'create' })}>
+              Add {role ? ROLE_META[role].short : 'user'}
+            </Button>
+          </>
         }
       />
       <FilterBar className="mb-4" onClear={clear} activeCount={activeCount}>
         <SearchBar className="lg:w-72" value={filters.search} onSearch={(search) => update({ search })} placeholder="Name, email, employee ID…" />
-        <FilterSelect label="Role" allLabel="All roles" value={filters.role} onChange={(role) => update({ role })} options={MANAGED_ROLES.map((value) => ({ value, label: ROLE_META[value].label }))} />
+        {!role && <FilterSelect label="Role" allLabel="All roles" value={filters.role} onChange={(role) => update({ role })} options={MANAGED_ROLES.map((value) => ({ value, label: ROLE_META[value].label }))} />}
         <FilterSelect
           label="Status"
           allLabel="Active or inactive"
@@ -150,7 +163,7 @@ export default function UsersPage() {
           loading={loading}
           error={error}
           onRetry={reload}
-          empty={{ icon: UsersRound, title: activeCount ? 'No users match these filters' : 'No management users yet' }}
+          empty={{ icon: UsersRound, title: activeCount ? 'No users match these filters' : role ? `No ${PLURAL[role]} yet` : 'No management users yet' }}
         />
       </Card>
       {data?.meta && <Pagination className="mt-4" page={page} pageSize={PAGE_SIZE} total={data.meta.total} onPageChange={setPage} />}
@@ -159,6 +172,7 @@ export default function UsersPage() {
         <ManagementUserFormModal
           open
           user={dialog.user}
+          defaultRole={role}
           hostels={lookups.data?.hostels}
           departments={lookups.data?.departments}
           onClose={() => setDialog(null)}
@@ -196,7 +210,11 @@ export default function UsersPage() {
           open
           tone={dialog.user.isActive ? 'danger' : 'primary'}
           title={dialog.user.isActive ? `Deactivate ${dialog.user.fullName}?` : `Activate ${dialog.user.fullName}?`}
-          message={dialog.user.isActive ? 'They are signed out and can no longer sign in. Their history is kept.' : 'They can sign in again.'}
+          message={
+            dialog.user.isActive
+              ? `They are signed out and can no longer sign in. Their history is kept.${dialog.user.openSupervised ? ` They supervise ${dialog.user.openSupervised} open complaint(s), which will be listed as having no supervisor until you forward them to someone else.` : ''}`
+              : 'They can sign in again.'
+          }
           confirmLabel={dialog.user.isActive ? 'Deactivate' : 'Activate'}
           loading={busy}
           onClose={() => setDialog(null)}

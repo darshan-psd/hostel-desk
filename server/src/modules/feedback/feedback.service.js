@@ -1,5 +1,6 @@
 import { pool } from '../../config/db.js';
 import { pageMeta, pagination } from '../../utils/request.js';
+import { dayEndSql, dayStartSql } from '../../utils/time.js';
 
 /** All student feedback, newest first, with a summary for the current filters. */
 export async function listFeedback(query) {
@@ -13,8 +14,8 @@ export async function listFeedback(query) {
   if (query.rating) where.push(`f.rating = ${add(query.rating)}`);
   if (query.staffId) where.push(`f.staff_id = ${add(query.staffId)}`);
   if (query.hostelId) where.push(`h.id = ${add(query.hostelId)}`);
-  if (query.from) where.push(`f.created_at >= ${add(query.from)}::date`);
-  if (query.to) where.push(`f.created_at < ${add(query.to)}::date + 1`);
+  if (query.from) where.push(`f.created_at >= ${dayStartSql(add(query.from))}`);
+  if (query.to) where.push(`f.created_at < ${dayEndSql(add(query.to))}`);
 
   const from = `
     FROM feedback f

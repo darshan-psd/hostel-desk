@@ -11,7 +11,6 @@ import {
   TimerOff,
   TrendingUp,
   UserCheck,
-  UserRoundSearch,
 } from 'lucide-react';
 import BarList from '@/components/charts/BarList.jsx';
 import TrendChart from '@/components/charts/TrendChart.jsx';
@@ -27,7 +26,7 @@ import EmptyState from '@/components/ui/EmptyState.jsx';
 import ErrorState from '@/components/ui/ErrorState.jsx';
 import PageHeader from '@/components/ui/PageHeader.jsx';
 import Skeleton from '@/components/ui/Skeleton.jsx';
-import { COMPLAINT_STATUS, LIMIT_STATUS, PRIORITY } from '@/constants/complaints.js';
+import { COMPLAINT_STATUS, PRIORITY } from '@/constants/complaints.js';
 import { ROLE_META } from '@/constants/roles.js';
 import { useAsync } from '@/hooks/useAsync.js';
 import { useAuth } from '@/hooks/useAuth.js';
@@ -38,7 +37,7 @@ import { formatRelative, greeting } from '@/utils/format.js';
 const STATUS_ORDER = ['submitted', 'reviewed', 'assigned', 'accepted', 'in_progress', 'completed', 'admin_review', 'resolved', 'verified', 'closed', 'reopened', 'rejected', 'cancelled'];
 
 const INTRO = {
-  warden: 'Complaints from the hostels and blocks you manage, and students approaching their complaint limit.',
+  warden: 'Complaints from the hostels and blocks you manage.',
   estate_manager: 'Maintenance across the campus: department performance, escalations and team workload.',
   supervisor: 'Complaints routed to you: assign your department’s staff, then verify the completed work.',
 };
@@ -92,7 +91,7 @@ export default function ManageDashboard() {
 
   const statCards = [
     { label: 'Open complaints', value: cards?.open, icon: ClipboardList, tone: 'brand', to: `${list}?group=open` },
-    { label: 'Raised today', value: cards?.today, icon: TrendingUp, tone: 'blue', to: list },
+    { label: 'Raised today', value: cards?.today, icon: TrendingUp, tone: 'blue', to: data ? `${list}?from=${data.today}&to=${data.today}` : list },
     { label: 'Awaiting assignment', value: cards?.unassigned, icon: Clock, tone: 'blue', to: `${list}?group=awaitingAssignment` },
     { label: 'Assigned', value: cards?.assigned, icon: UserCheck, tone: 'violet', to: `${list}?group=assigned` },
     { label: 'In progress', value: cards?.inProgress, icon: Hammer, tone: 'amber', to: `${list}?status=in_progress` },
@@ -153,7 +152,7 @@ export default function ManageDashboard() {
               className="mb-6"
               title={`${cards.escalated} open complaint${cards.escalated > 1 ? 's have' : ' has'} been escalated`}
               action={
-                <Button size="sm" variant="secondary" to={`${list}?escalated=true`} leftIcon={ArrowUpRight}>
+                <Button size="sm" variant="secondary" to={`${list}?group=open&escalated=true`} leftIcon={ArrowUpRight}>
                   View escalated
                 </Button>
               }
@@ -187,49 +186,6 @@ export default function ManageDashboard() {
             </Card>
           </div>
 
-          {role === 'warden' && data?.complaintLimits && (
-            <Card className="mt-6 overflow-hidden">
-              <CardHeader
-                title="Complaint limits"
-                description="Students approaching or over the complaint limit this period. These are alerts only; nobody is blocked automatically."
-                icon={UserRoundSearch}
-                action={
-                  <Button size="sm" variant="secondary" to={`${base}/complaint-limits`}>
-                    Open monitoring
-                  </Button>
-                }
-              />
-              <CardBody>
-                <div className="mb-4 flex flex-wrap gap-2">
-                  {['near_limit', 'at_limit', 'exceeded'].map((status) => (
-                    <Badge key={status} tone={LIMIT_STATUS[status].tone}>
-                      {LIMIT_STATUS[status].label}: {data.complaintLimits.summary?.[status === 'near_limit' ? 'nearLimit' : status === 'at_limit' ? 'atLimit' : 'exceeded'] ?? 0}
-                    </Badge>
-                  ))}
-                </div>
-                {data.complaintLimits.top.length ? (
-                  <ul className="divide-y divide-slate-100 text-sm">
-                    {data.complaintLimits.top.map((item) => (
-                      <li key={item.student.id} className="flex items-center justify-between gap-2 py-2">
-                        <Link to={`${base}/students/${item.student.id}`} className="font-medium text-slate-800 hover:text-brand-700">
-                          {item.student.fullName} <span className="font-mono text-xs text-slate-500">{item.student.registerNumber}</span>
-                        </Link>
-                        <span className="flex items-center gap-2">
-                          <span className="tabular-nums text-slate-600">
-                            {item.count}/{item.limit}
-                          </span>
-                          <Badge tone={LIMIT_STATUS[item.status]?.tone}>{LIMIT_STATUS[item.status]?.label}</Badge>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-slate-500">No students near their limit.</p>
-                )}
-              </CardBody>
-            </Card>
-          )}
-
           <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
             <ChartCard title="By status" loading={loading}>
               <BarList
@@ -251,10 +207,10 @@ export default function ManageDashboard() {
                 <WorkloadChart data={data.teamWorkload} />
               </ChartCard>
             )}
-            <ChartCard title="By priority" loading={loading}>
+            <ChartCard title="By priority" description="Open complaints." loading={loading}>
               <BarList
                 data={Object.keys(PRIORITY).map((priority) => ({ priority, name: PRIORITY[priority].label, total: charts?.byPriority[priority] ?? 0 }))}
-                onSelect={(row) => go({ priority: row.priority })}
+                onSelect={(row) => go({ group: 'open', priority: row.priority })}
                 labelWidth={90}
               />
             </ChartCard>

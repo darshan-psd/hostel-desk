@@ -19,6 +19,7 @@ export const FIELDS = Object.freeze([
   { key: 'course', label: 'Course', type: 'text', max: 80, aliases: ['course', 'programme', 'program', 'degree', 'course name'] },
   { key: 'academic_year', label: 'Academic year', required: true, type: 'academicYear',
     aliases: ['year', 'academic year', 'current year', 'year of study', 'study year'] },
+  { key: 'section', label: 'Section', type: 'section', aliases: ['section', 'sec', 'class section'] },
   { key: 'batch', label: 'Batch', type: 'text', max: 40, aliases: ['batch', 'academic batch', 'batch year'] },
   { key: 'hostel', label: 'Hostel', type: 'location', aliases: ['hostel', 'hostel name', 'hostel code'] },
   { key: 'block', label: 'Block', type: 'location', aliases: ['block', 'block name', 'block number', 'block code'] },
@@ -28,6 +29,13 @@ export const FIELDS = Object.freeze([
   { key: 'admission_date', label: 'Admission date', type: 'date', aliases: ['admission date', 'date of admission', 'joining date', 'date of joining'] },
   { key: 'expected_graduation', label: 'Expected graduation', type: 'graduation',
     aliases: ['graduation year', 'expected graduation', 'expected graduation date', 'passing year', 'year of passing', 'graduation date'] },
+  // Outpass approvers: an employee ID, email or exact name. The mentor is assigned to the student; school, HOD, dean
+  // and warden come from the faculty assignments, so those columns are only checked against them.
+  { key: 'school', label: 'School', type: 'location', aliases: ['school', 'school name', 'school code'] },
+  { key: 'mentor', label: 'Mentor', type: 'location', aliases: ['mentor', 'mentor name', 'mentor id', 'mentor email', 'mentor code', 'faculty mentor'] },
+  { key: 'hod', label: 'HOD', type: 'location', aliases: ['hod', 'hod name', 'hod id', 'hod email', 'head of department', 'head of the department'] },
+  { key: 'dean', label: 'Dean', type: 'location', aliases: ['dean', 'dean name', 'dean id', 'dean email'] },
+  { key: 'warden', label: 'Hostel warden', type: 'location', aliases: ['warden', 'warden name', 'warden id', 'warden email', 'hostel warden'] },
 ]);
 
 /** Headers that mean "roll number". They map to register_number only when the university treats both as one identifier. */
@@ -36,11 +44,12 @@ export const ROLL_NUMBER_ALIASES = Object.freeze(['roll number', 'roll no', 'rol
 export const FIELD_BY_KEY = Object.freeze(Object.fromEntries(FIELDS.map((f) => [f.key, f])));
 export const REQUIRED_FIELDS = FIELDS.filter((f) => f.required).map((f) => f.key);
 /** Fields an import may only change on an existing student with explicit approval. */
-export const SENSITIVE_FIELDS = Object.freeze(['full_name', 'email', 'room']);
+export const SENSITIVE_FIELDS = Object.freeze(['full_name', 'email', 'room', 'mentor']);
 /** Columns in the downloadable template, in order. */
 export const TEMPLATE_COLUMNS = Object.freeze([
   ['full_name', 'Student Name'], ['register_number', 'Roll Number'], ['email', 'Email'], ['mobile', 'Phone Number'],
   ['department', 'Department'], ['academic_year', 'Academic Year'], ['hostel', 'Hostel Name'], ['block', 'Block'],
   ['room_number', 'Room Number'], ['floor', 'Floor'], ['bed_number', 'Bed Number'], ['alternate_mobile', 'Alternate Phone'],
   ['course', 'Course'], ['batch', 'Batch'], ['admission_date', 'Admission Date'], ['expected_graduation', 'Expected Graduation'],
+  ['section', 'Section'], ['school', 'School'], ['mentor', 'Mentor'], ['hod', 'HOD'], ['dean', 'Dean'], ['warden', 'Hostel Warden'],
 ]);

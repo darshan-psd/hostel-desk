@@ -39,6 +39,14 @@ const TYPES = [
   { value: 'complaint.escalated', label: 'Escalated' },
   { value: 'complaint.overdue', label: 'Overdue' },
   { value: 'complaint.closed', label: 'Closed' },
+  { value: 'outpass.awaiting_approval', label: 'Outpass: approval needed' },
+  { value: 'outpass.progress', label: 'Outpass: stage approved' },
+  { value: 'outpass.approved', label: 'Outpass: finally approved' },
+  { value: 'outpass.rejected', label: 'Outpass: rejected' },
+  { value: 'outpass.warden_informed', label: 'Outpass: warden informed' },
+  { value: 'outpass.generated', label: 'Outpass: generated' },
+  { value: 'outpass.cancelled', label: 'Outpass: cancelled' },
+  { value: 'outpass.revoked', label: 'Outpass: revoked' },
 ];
 
 /**

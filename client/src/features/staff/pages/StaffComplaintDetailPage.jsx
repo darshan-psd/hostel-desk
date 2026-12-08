@@ -30,7 +30,7 @@ function CompleteDialog({ open, onClose, complaint, onDone }) {
   const [photos, setPhotos] = useState([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const remaining = Math.max(0, 5 - complaint.images.completion.length);
+  const remaining = complaint.completionPhotosRemaining;
 
   const submit = async () => {
     setSaving(true);
@@ -166,7 +166,7 @@ export default function StaffComplaintDetailPage() {
     </Button>
   ) : null;
 
-  const remainingPhotos = Math.max(0, 5 - current.images.completion.length);
+  const remainingPhotos = current.completionPhotosRemaining;
 
   return (
     <>

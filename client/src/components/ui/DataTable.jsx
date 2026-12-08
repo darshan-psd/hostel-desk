@@ -50,6 +50,8 @@ export default function DataTable({
       ? {
           onClick: () => onRowClick(row),
           onKeyDown: (event) => {
+            // Keys pressed on a button or link inside the row belong to that control.
+            if (event.target !== event.currentTarget) return;
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault();
               onRowClick(row);

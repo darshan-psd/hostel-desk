@@ -39,7 +39,7 @@ export async function getAdminDashboard() {
       byPriority: toMap(allPriorityRows, 'priority', PRIORITIES),
       byCategory: categories.map((row) => ({ id: row.id, name: row.name, total: row.total, open: row.open })),
       byHostel: hostels.map((row) => ({ id: row.id, name: row.name, code: row.code, total: row.total, open: row.open })),
-      byBlock: blocks.map((row) => ({ id: row.id, name: `${row.hostel_code} · ${row.name}`, total: row.total, open: row.open })),
+      byBlock: blocks.map((row) => ({ id: row.id, hostelId: row.hostel_id, name: `${row.hostel_code} · ${row.name}`, total: row.total, open: row.open })),
       monthly: monthly.map((row) => ({ month: row.month, submitted: row.submitted, resolved: row.resolved })),
       staffWorkload: workload.map((row) => ({
         id: row.id,

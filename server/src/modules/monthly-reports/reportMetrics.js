@@ -2,7 +2,6 @@ import { pool } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { OPEN_STATUSES, TERMINAL_STATUSES } from '../../constants/complaints.js';
 import { previousPeriod } from '../../utils/time.js';
-import { listMonitoring } from '../complaint-limits/complaintLimits.service.js';
 
 /**
  * Monthly (or any date-range) complaint report, computed from PostgreSQL only.
@@ -158,9 +157,6 @@ export async function computeReport({ periodStart, periodEnd, hostelId = null },
   const feedbackCount = Object.values(ratings).reduce((a, b) => a + b, 0);
   const ratingSum = Object.entries(ratings).reduce((sum, [rating, count]) => sum + Number(rating) * count, 0);
 
-  const limits = await listMonitoring({ all: true }, { period: 'custom', from: periodStart, to: periodEnd, hostelId: hostelId ?? undefined, all: true });
-  const exceeding = limits.items.filter((item) => item.status === 'exceeded' || item.status === 'at_limit');
-
   const summary = {
     newComplaints: t.new_complaints,
     newEmergency: t.new_emergency,
@@ -184,7 +180,6 @@ export async function computeReport({ periodStart, periodEnd, hostelId = null },
     avgResolutionHours: t.avg_resolution_hours,
     feedbackCount,
     avgRating: feedbackCount ? Math.round((ratingSum / feedbackCount) * 100) / 100 : null,
-    studentsOverLimit: exceeding.length,
   };
 
   const report = {
@@ -217,18 +212,6 @@ export async function computeReport({ periodStart, periodEnd, hostelId = null },
     })),
     food: food.map((row) => ({ name: row.name, total: row.total, resolved: row.resolved })),
     laundry: laundry.map((row) => ({ name: row.name, total: row.total, resolved: row.resolved })),
-    complaintLimits: {
-      limit: limits.settings.limit,
-      students: exceeding.slice(0, 50).map((item) => ({
-        id: item.student.id,
-        name: item.student.fullName,
-        registerNumber: item.student.registerNumber,
-        hostel: item.location?.hostel.code ?? null,
-        count: item.count,
-        limit: item.limit,
-        status: item.status,
-      })),
-    },
     feedback: { count: feedbackCount, avgRating: summary.avgRating, ratings },
     trend,
   };

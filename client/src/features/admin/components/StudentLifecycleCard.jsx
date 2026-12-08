@@ -25,6 +25,7 @@ const ACTION_LABELS = {
   suspended: 'Account suspended',
   academic_status_changed: 'Academic record updated',
   deactivation_recommended: 'Deactivation recommended',
+  // Recorded by the removed complaint-limit feature; older history still shows them.
   complaint_restricted: 'Complaints restricted',
   restriction_removed: 'Complaint restriction lifted',
 };
@@ -54,7 +55,6 @@ export default function StudentLifecycleCard({ student, onChanged }) {
         <div className="flex flex-wrap gap-1.5">
           <Badge tone={ACCOUNT_STATUS[account]?.tone ?? 'gray'}>{ACCOUNT_STATUS[account]?.label ?? account}</Badge>
           {lifecycle.academicStatus && <Badge tone={ACADEMIC_STATUS[lifecycle.academicStatus]?.tone ?? 'gray'}>{ACADEMIC_STATUS[lifecycle.academicStatus]?.label}</Badge>}
-          {lifecycle.complaintRestricted && <Badge tone="red">Complaints restricted</Badge>}
         </div>
 
         {deactivated && lifecycle.deactivationReason && (
@@ -62,15 +62,10 @@ export default function StudentLifecycleCard({ student, onChanged }) {
             {lifecycle.deactivationReason}
           </Alert>
         )}
-        {lifecycle.complaintRestricted && lifecycle.complaintRestrictionReason && (
-          <Alert tone="warning" title="Complaint submission restricted">
-            {lifecycle.complaintRestrictionReason} Emergency complaints are still accepted.
-          </Alert>
-        )}
         {lifecycle.pendingRecommendation && (
           <Alert tone="info" title={`Deactivation recommended by ${lifecycle.pendingRecommendation.requestedBy}`}>
             {lifecycle.pendingRecommendation.reason}
-            {isAdmin && ' Decide it under Students → Deactivation requests.'}
+            {isAdmin && ' Decide it under People → Deactivation Requests.'}
           </Alert>
         )}
 
@@ -149,7 +144,7 @@ export default function StudentLifecycleCard({ student, onChanged }) {
           open
           onClose={() => setDialog(null)}
           title={`Deactivate ${student.fullName}?`}
-          description="They can no longer sign in or raise complaints. Their records and complaint history are kept, and the account can be reactivated."
+          description="They can no longer sign in or raise complaints, and their bed is freed. Their records and complaint history are kept, and the account can be reactivated."
           tone="danger"
           confirmLabel="Deactivate account"
           onSubmit={async (reason) => {
@@ -163,7 +158,7 @@ export default function StudentLifecycleCard({ student, onChanged }) {
           open
           onClose={() => setDialog(null)}
           title={`Reactivate ${student.fullName}?`}
-          description="They can sign in and raise complaints again."
+          description="They can sign in again. Deactivation freed their bed, so assign a room afterwards."
           confirmLabel="Reactivate"
           onSubmit={async (reason) => {
             await adminApi.students.reactivate(student.id, { reason, academicStatus: 'active' });

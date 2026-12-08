@@ -38,14 +38,6 @@ export function consoleApi(role) {
       summary: (params, options) => get(`${base}/students/summary`, { ...options, params }),
       recommendDeactivation: (id, body) => post(`/manage/students/${id}/recommend-deactivation`, body),
     },
-    limits: {
-      list: (params, options) => get(`${base}/complaint-limits`, { ...options, params }),
-      review: (studentId, body) => post(`${base}/complaint-limits/students/${studentId}/review`, body),
-      restrict: (studentId, reason) => post(`/admin/complaint-limits/students/${studentId}/restrict`, { reason }),
-      unrestrict: (studentId, reason) => post(`/admin/complaint-limits/students/${studentId}/unrestrict`, { reason }),
-      exportCsv: (params) =>
-        http.get(`${base}/complaint-limits`, { params: cleanParams({ ...params, format: 'csv' }), responseType: 'blob' }).then((res) => res.data),
-    },
     supervisors: (params, options) => get(`${base}/supervisors`, { ...options, params }),
   };
 }

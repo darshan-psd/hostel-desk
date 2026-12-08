@@ -5,17 +5,36 @@ import { defineConfig, loadEnv } from 'vite';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, import.meta.dirname, '');
+
   return {
     plugins: [react(), tailwindcss()],
+
     resolve: {
-      alias: { '@': path.resolve(import.meta.dirname, 'src') },
+      alias: {
+        '@': path.resolve(import.meta.dirname, 'src'),
+      },
     },
+
+    test: {
+      environment: 'jsdom',
+      include: ['tests/**/*.test.{js,jsx}'],
+      setupFiles: './tests/setup.js',
+    },
+
     server: {
+      host: '0.0.0.0',
       port: 5173,
-      // The API is proxied so the browser sees a single origin — this keeps the
-      // httpOnly refresh cookie first-party and avoids CORS in development.
+      strictPort: true,
+
+      allowedHosts: env.NGROK_HOST
+        ? [env.NGROK_HOST]
+        : [],
+
       proxy: {
-        '/api': { target: env.VITE_API_PROXY_TARGET || 'http://localhost:4000', changeOrigin: true },
+        '/api': {
+          target: env.VITE_API_PROXY_TARGET || 'http://localhost:4000',
+          changeOrigin: true,
+        },
       },
     },
   };

@@ -29,8 +29,6 @@ const auditSchema = z.object({
 });
 
 const hours = z.coerce.number({ error: 'Enter hours' }).int('Use whole hours').min(1, 'At least 1 hour').max(2160, 'At most 90 days');
-const limit = z.coerce.number().int().min(1, 'At least 1').max(1000).nullable().optional();
-const limitRule = { dailyLimit: limit, weeklyLimit: limit, monthlyLimit: limit };
 const days = (max) => z.coerce.number().int().min(0).max(max);
 const settingsSchema = z
   .object({
@@ -41,19 +39,6 @@ const settingsSchema = z
       .strict()
       .optional(),
     reopenWindowDays: days(365).optional(),
-    complaintLimits: z
-      .object({
-        monitoringEnabled: z.boolean().optional(),
-        period: z.enum(['daily', 'weekly', 'monthly']).optional(),
-        ...limitRule,
-        includeClosed: z.boolean().optional(),
-        countReopened: z.boolean().optional(),
-        hostelRules: z.array(z.object({ hostelId: z.coerce.number().int().positive(), ...limitRule })).max(100).optional(),
-        blockRules: z.array(z.object({ blockId: z.coerce.number().int().positive(), ...limitRule })).max(500).optional(),
-        enforcementEnabled: z.boolean().optional(),
-      })
-      .strict()
-      .optional(),
     reportSchedule: z
       .object({
         enabled: z.boolean().optional(),
@@ -75,7 +60,7 @@ const settingsSchema = z
       .strict()
       .optional(),
     emailEvents: z
-      .object(Object.fromEntries(['submitted', 'assigned', 'supervisor_assigned', 'resolved', 'reopened', 'escalated', 'closed'].map((k) => [k, z.boolean().optional()])))
+      .object(Object.fromEntries(['submitted', 'assigned', 'supervisor_assigned', 'resolved', 'reopened', 'escalated', 'closed', 'outpass'].map((k) => [k, z.boolean().optional()])))
       .strict()
       .optional(),
     studentLifecycle: z

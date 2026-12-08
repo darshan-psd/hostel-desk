@@ -32,6 +32,7 @@ const studentBody = {
   course: text(80),
   academicYear: z.union([z.coerce.number().int(), z.string().trim().max(20)]).nullable().optional(),
   batch: text(40),
+  section: text(20),
   admissionDate: text(20),
   expectedGraduationDate: text(20),
   bedNumber: text(10),

@@ -2,6 +2,7 @@ import { pool, withTransaction } from '../../config/db.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { likePattern, pageMeta, pagination } from '../../utils/request.js';
 import { recordAdminAction } from '../audit/audit.service.js';
+import { dayEndSql, dayStartSql } from '../../utils/time.js';
 
 /**
  * Email outbox monitoring for admins: every queued notification email with its
@@ -22,8 +23,8 @@ export async function listEmailDeliveries(query) {
     const p = add(likePattern(query.search));
     where.push(`(d.destination ILIKE ${p} OR n.title ILIKE ${p} OR u.full_name ILIKE ${p})`);
   }
-  if (query.from) where.push(`d.created_at >= ${add(query.from)}::date`);
-  if (query.to) where.push(`d.created_at < ${add(query.to)}::date + 1`);
+  if (query.from) where.push(`d.created_at >= ${dayStartSql(add(query.from))}`);
+  if (query.to) where.push(`d.created_at < ${dayEndSql(add(query.to))}`);
 
   const [list, summary] = await Promise.all([
     pool.query(

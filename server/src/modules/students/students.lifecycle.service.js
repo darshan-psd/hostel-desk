@@ -70,11 +70,20 @@ async function deactivateLocked(db, actor, student, { reason, academicStatus, ac
         SET account_status = 'deactivated', account_status_changed_at = now(), deactivated_at = now(),
             deactivation_reason = $2, deactivated_by = $3, academic_status = $4,
             actual_graduation_date = COALESCE($5::date, actual_graduation_date,
-                                              CASE WHEN $4 = 'graduated' THEN (now() AT TIME ZONE 'UTC')::date END)
+                                              CASE WHEN $4 = 'graduated' THEN $6::date END)
       WHERE user_id = $1`,
-    [student.user_id, reason, actor?.id ?? null, nextAcademic, actualGraduationDate ?? null],
+    [student.user_id, reason, actor?.id ?? null, nextAcademic, actualGraduationDate ?? null, todayIso()],
   );
   await db.query('UPDATE users SET is_active = FALSE WHERE id = $1', [student.user_id]);
+  // The bed becomes free for someone else; the assignment stays in the room history.
+  const vacated = await db.query(
+    `UPDATE room_assignments ra SET vacated_at = now(), vacated_by = $2
+       FROM rooms r JOIN blocks b ON b.id = r.block_id JOIN hostels h ON h.id = b.hostel_id
+      WHERE ra.student_id = $1 AND ra.vacated_at IS NULL AND r.id = ra.room_id
+      RETURNING h.code || ' · ' || b.name || ' · Room ' || r.room_number AS room`,
+    [student.user_id, actor?.id ?? null],
+  );
+  const vacatedRoom = vacated.rows[0]?.room;
   // Sessions and refresh tokens stop working immediately.
   await revokeUserSessions(student.user_id, { reason: 'account_deactivated' }, db);
   await history(db, student.user_id, {
@@ -101,8 +110,8 @@ async function deactivateLocked(db, actor, student, { reason, academicStatus, ac
       entityType: 'student',
       entityId: student.user_id,
       entityLabel: label(student),
-      previous: { accountStatus: student.account_status, academicStatus: student.academic_status },
-      next: { accountStatus: 'deactivated', academicStatus: nextAcademic, reason, ...(batchId ? { batchId } : {}) },
+      previous: { accountStatus: student.account_status, academicStatus: student.academic_status, ...(vacatedRoom ? { room: vacatedRoom } : {}) },
+      next: { accountStatus: 'deactivated', academicStatus: nextAcademic, reason, ...(vacatedRoom ? { room: null } : {}), ...(batchId ? { batchId } : {}) },
     });
   }
   return true;
@@ -453,7 +462,6 @@ export async function getLifecycle(studentId) {
     pool.query(
       `SELECT s.course, s.admission_year, s.expected_graduation_date, s.actual_graduation_date, s.academic_status,
               s.account_status, s.account_status_changed_at, s.deactivated_at, s.deactivation_reason,
-              s.complaint_restricted, s.complaint_restriction_reason, s.complaint_restricted_at,
               du.full_name AS deactivated_by_name
          FROM students s LEFT JOIN users du ON du.id = s.deactivated_by WHERE s.user_id = $1`,
       [studentId],
@@ -485,9 +493,6 @@ export async function getLifecycle(studentId) {
     deactivatedAt: row.deactivated_at,
     deactivationReason: row.deactivation_reason,
     deactivatedBy: row.deactivated_by_name,
-    complaintRestricted: row.complaint_restricted,
-    complaintRestrictionReason: row.complaint_restriction_reason,
-    complaintRestrictedAt: row.complaint_restricted_at,
     pendingRecommendation: requests.rows[0]
       ? { id: requests.rows[0].id, reason: requests.rows[0].reason, requestedBy: requests.rows[0].requested_by_name, createdAt: requests.rows[0].created_at }
       : null,

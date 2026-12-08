@@ -64,12 +64,17 @@ export async function routeNewComplaint(category, db = pool) {
   return { departmentId: department.id, departmentName: department.name, supervisorId: supervisor?.id ?? null };
 }
 
+/** The complaint's current supervisor if they are still active and cover `departmentId`, else null. */
+export async function currentSupervisorFor(complaint, departmentId, db = pool) {
+  if (!complaint.supervisor_id) return null;
+  const current = await findActiveSupervisor(complaint.supervisor_id, db);
+  return current && covers(current, departmentId) ? current : null;
+}
+
 /** Keep the current supervisor if still active and in scope; otherwise fall back to the department default. */
 export async function supervisorForReopen(complaint, db = pool) {
-  if (complaint.supervisor_id) {
-    const current = await findActiveSupervisor(complaint.supervisor_id, db);
-    if (current && covers(current, complaint.department_id)) return current.id;
-  }
+  const current = await currentSupervisorFor(complaint, complaint.department_id, db);
+  if (current) return current.id;
   if (!complaint.department_id) return null;
   const { rows } = await db.query('SELECT id, default_supervisor_id FROM departments WHERE id = $1', [complaint.department_id]);
   const fallback = await defaultSupervisorFor(rows[0], db);

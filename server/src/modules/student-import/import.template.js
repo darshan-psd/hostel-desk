@@ -1,9 +1,10 @@
 import { pool } from '../../config/db.js';
+import { ROLE_LABELS } from '../../constants/roles.js';
 import { ROLL_NUMBER_ALIASES, TEMPLATE_COLUMNS } from './import.fields.js';
 import { XLSX } from './import.parse.js';
 import { ROSTER_UNREGISTERED } from './import.validate.js';
 
-const TEXT_FIELDS = new Set(['register_number', 'mobile', 'alternate_mobile', 'room_number', 'block', 'bed_number', 'batch']);
+const TEXT_FIELDS = new Set(['register_number', 'mobile', 'alternate_mobile', 'room_number', 'block', 'bed_number', 'batch', 'section', 'mentor', 'hod', 'dean', 'warden']);
 const SAMPLES = [
   ['Sample Student 1', '26CSE0001', 'student1@example.com', '9876543210', 'Computer Science and Engineering', 1, 'NGH', 'A', '101'],
   ['Sample Student 2', '26IT0002', 'student2@example.com', '9876543211', 'Information Technology', 1, 'ABH', 'A', '102'],
@@ -47,7 +48,8 @@ const INSTRUCTIONS = [
   [],
   ['Required columns', 'Student Name, Roll Number (the register number), Email, Phone Number, Department, Academic Year'],
   ['Room columns', 'Hostel Name, Block and Room Number together allocate a room. Leave all three empty if the student will choose a room when registering by QR code. Floor is optional and, if given, must match the room.'],
-  ['Optional columns', 'Floor, Bed Number, Alternate Phone, Course, Batch, Admission Date, Expected Graduation'],
+  ['Optional columns', 'Floor, Bed Number, Alternate Phone, Course, Batch, Admission Date, Expected Graduation, Section, School, Mentor, HOD, Dean, Hostel Warden'],
+  ['Outpass columns', 'Mentor: employee ID, email or exact name from the "Faculty" sheet; assigned to the student. Leave it empty to use the class mentor. School, HOD, Dean and Hostel Warden come from the assignments in the system; if you fill them in, they are checked and a mismatch is reported.'],
   ['Column order', 'Any order. Column names are recognised automatically (e.g. "Roll No", "Mail ID", "Mobile"). You can map columns manually after uploading.'],
   [],
   ['Roll / register number', `3–30 letters, digits, "/" or "-". Stored in upper case. Keep the column formatted as Text so leading zeros are kept. Headers recognised: Register Number, Reg No, ${ROLL_NUMBER_ALIASES.slice(0, 3).join(', ')}.`],
@@ -68,7 +70,7 @@ const INSTRUCTIONS = [
 
 /** Build the downloadable .xlsx template, with reference sheets from the live database. */
 export async function buildTemplate({ withSamples }) {
-  const [hostels, blocks, rooms, departments] = await Promise.all([
+  const [hostels, blocks, rooms, departments, faculty] = await Promise.all([
     pool.query('SELECT code, name, hostel_type FROM hostels WHERE deleted_at IS NULL AND is_active ORDER BY code'),
     pool.query('SELECT h.code AS hostel, b.name, b.code FROM blocks b JOIN hostels h ON h.id = b.hostel_id WHERE b.deleted_at IS NULL AND b.is_active AND h.deleted_at IS NULL AND h.is_active ORDER BY h.code, b.name'),
     pool.query(
@@ -79,7 +81,10 @@ export async function buildTemplate({ withSamples }) {
         WHERE r.deleted_at IS NULL AND r.is_active AND b.is_active AND h.is_active AND h.deleted_at IS NULL AND b.deleted_at IS NULL
         ORDER BY h.code, b.name, f.floor_number, r.room_number`,
     ),
-    pool.query('SELECT name, code, aliases FROM academic_departments WHERE deleted_at IS NULL AND is_active ORDER BY name'),
+    pool.query(`SELECT d.name, d.code, d.aliases, s.name AS school FROM academic_departments d LEFT JOIN schools s ON s.id = d.school_id AND s.deleted_at IS NULL
+                 WHERE d.deleted_at IS NULL AND d.is_active ORDER BY d.name`),
+    pool.query(`SELECT m.role::text AS role, m.employee_code, u.full_name FROM management_staff m JOIN users u ON u.id = m.user_id
+                 WHERE m.role::text IN ('mentor', 'hod', 'dean', 'warden') AND u.is_active AND u.deleted_at IS NULL ORDER BY m.role, u.full_name`),
   ]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, studentsSheet(withSamples), 'Students');
@@ -88,8 +93,9 @@ export async function buildTemplate({ withSamples }) {
   XLSX.utils.book_append_sheet(wb, sheetFromRows([['Hostel code', 'Block name', 'Block code'], ...blocks.rows.map((b) => [b.hostel, b.name, b.code])], [12, 20, 12]), 'Blocks');
   XLSX.utils.book_append_sheet(wb, sheetFromRows([['Hostel code', 'Block', 'Floor', 'Room number', 'Capacity', 'Free beds'],
     ...rooms.rows.map((r) => [r.hostel, r.block, r.floor_number, r.room_number, r.capacity, Math.max(0, Number(r.free))])], [12, 16, 8, 14, 10, 10]), 'Rooms');
-  XLSX.utils.book_append_sheet(wb, sheetFromRows([['Department name', 'Code', 'Also accepted'],
-    ...departments.rows.map((d) => [d.name, d.code ?? '', (d.aliases ?? []).join(', ')])], [44, 10, 40]), 'Departments');
+  XLSX.utils.book_append_sheet(wb, sheetFromRows([['Department name', 'Code', 'Also accepted', 'School'],
+    ...departments.rows.map((d) => [d.name, d.code ?? '', (d.aliases ?? []).join(', '), d.school ?? ''])], [44, 10, 40, 36]), 'Departments');
+  XLSX.utils.book_append_sheet(wb, sheetFromRows([['Role', 'Employee ID', 'Name'], ...faculty.rows.map((f) => [ROLE_LABELS[f.role], f.employee_code, f.full_name])], [22, 16, 36]), 'Faculty');
   XLSX.utils.book_append_sheet(wb, sheetFromRows([['Value', 'Accepted forms'],
     ...[1, 2, 3, 4, 5, 6].map((n) => [n, `${n}, ${['1st', '2nd', '3rd', '4th', '5th', '6th'][n - 1]} Year, ${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'][n - 1]} Year, Year ${n}, ${['I', 'II', 'III', 'IV', 'V', 'VI'][n - 1]} Year`])], [8, 60]), 'Academic Years');
   return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx', compression: true });

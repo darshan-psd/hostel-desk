@@ -33,7 +33,7 @@ const TABS = [
   { key: 'imported,updated', label: 'Imported' },
   { key: 'failed,skipped', label: 'Not imported' },
 ];
-const SENSITIVE_LABEL = { full_name: 'Name', email: 'Email', room: 'Room' };
+const SENSITIVE_LABEL = { full_name: 'Name', email: 'Email', room: 'Room', mentor: 'Mentor' };
 
 function IssueList({ issues }) {
   if (!issues?.length) return null;

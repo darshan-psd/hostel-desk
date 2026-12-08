@@ -119,7 +119,7 @@ export default function DeactivationRequestsPage() {
           open
           onClose={() => setDialog(null)}
           title={dialog.decision === 'approve' ? `Deactivate ${dialog.row.student.fullName}?` : 'Reject this recommendation?'}
-          description={dialog.decision === 'approve' ? 'The account is deactivated now. It can be reactivated later from the student page.' : 'The student stays active. The warden sees your note.'}
+          description={dialog.decision === 'approve' ? 'The account is deactivated now and the bed is freed. It can be reactivated later from the student page.' : 'The student stays active. The warden sees your note.'}
           label="Note"
           required={false}
           fieldName="note"

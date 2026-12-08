@@ -1,4 +1,4 @@
-import { MANAGEMENT_ROLES, ROLES, ROLE_LABELS } from '../../constants/roles.js';
+import { ACADEMIC_ROLES, MANAGEMENT_ROLES, ROLES, ROLE_LABELS } from '../../constants/roles.js';
 
 const ref = (id, fields) => (id ? { id, ...fields } : null);
 
@@ -19,7 +19,7 @@ export function toUserProfile(row) {
     roleLabel: ROLE_LABELS[row.role],
   };
 
-  if (MANAGEMENT_ROLES.includes(row.role)) {
+  if (MANAGEMENT_ROLES.includes(row.role) || ACADEMIC_ROLES.includes(row.role)) {
     return {
       ...base,
       management: {
@@ -39,10 +39,10 @@ export function toUserProfile(row) {
           registerNumber: row.register_number,
           department: row.student_department,
           academicYear: row.academic_year,
+          section: row.section,
           verifiedAt: row.verified_at,
           accountStatus: row.account_status,
           academicStatus: row.academic_status,
-          complaintRestricted: row.complaint_restricted,
           room: row.room_id
             ? {
                 id: row.room_id,
@@ -64,7 +64,7 @@ export function toUserProfile(row) {
         ...base,
         staff: {
           staffCode: row.staff_code,
-          department: row.staff_department,
+          department: row.staff_department_name ?? row.staff_department,
           availability: row.availability,
           specialization: row.specialization,
           departmentRef: ref(row.staff_department_id, { name: row.staff_department_name }),

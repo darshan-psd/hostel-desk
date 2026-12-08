@@ -1,8 +1,6 @@
 import { actorFrom } from '../../utils/request.js';
-import { sendCsv, toCsv } from '../../utils/csv.js';
 import { sendCreated, sendSuccess } from '../../utils/response.js';
 import { listLoginAttempts } from '../auth/loginAttempts.service.js';
-import * as limits from '../complaint-limits/complaintLimits.service.js';
 import * as departments from '../departments/departments.service.js';
 import * as emailDeliveries from '../email-deliveries/emailDeliveries.service.js';
 import * as studentsAdmin from '../students/students.admin.service.js';
@@ -107,52 +105,6 @@ export async function listRequests(req, res) {
 export async function decideRequest(req, res) {
   const result = await lifecycle.decideDeactivationRequest(actorFrom(req), id(req), req.body);
   sendSuccess(res, result, { message: result.decision === 'approve' ? 'Student account deactivated successfully. Previous complaint records have been preserved.' : 'Request rejected.' });
-}
-
-// ─── Complaint-limit monitoring ────────────────────────────────────────────
-export async function limitMonitoring(req, res) {
-  const query = req.validated.query;
-  if (query.format === 'csv') {
-    const result = await limits.listMonitoring(req.scope, { ...query, all: true });
-    const csv = toCsv(
-      ['Student', 'Register number', 'Hostel', 'Block', 'Room', 'Counted', 'Limit', 'Limit source', 'Excess', 'Status', 'Open', 'Resolved',
-        'Reopened', 'Reopen events', 'Duplicates', 'Latest complaint', 'Review', 'Restricted'],
-      result.items.map((item) => [
-        item.student.fullName,
-        item.student.registerNumber,
-        item.location?.hostel.name,
-        item.location?.block.name,
-        item.location?.roomNumber,
-        item.count,
-        item.limit,
-        item.limitSource,
-        item.excess,
-        item.status,
-        item.openComplaints,
-        item.resolvedComplaints,
-        item.reopenedComplaints,
-        item.reopenEvents,
-        item.duplicateComplaints,
-        item.latestComplaintAt,
-        item.review?.status,
-        item.student.complaintRestricted ? 'yes' : 'no',
-      ]),
-    );
-    sendCsv(res, `complaint-limits-${result.period.start}-to-${result.period.end}.csv`, csv);
-    return;
-  }
-  sendSuccess(res, await limits.listMonitoring(req.scope, query));
-}
-export async function reviewLimit(req, res) {
-  sendSuccess(res, await limits.reviewStudent(actorFrom(req), req.scope, id(req), req.body), { message: 'Review saved.' });
-}
-export async function restrict(req, res) {
-  sendSuccess(res, await limits.restrictStudent(actorFrom(req), id(req), req.body), {
-    message: 'New non-emergency complaints from this student are now restricted. Emergency reporting stays available.',
-  });
-}
-export async function unrestrict(req, res) {
-  sendSuccess(res, await limits.removeRestriction(actorFrom(req), id(req), req.body), { message: 'Restriction removed.' });
 }
 
 // ─── Email outbox ──────────────────────────────────────────────────────────

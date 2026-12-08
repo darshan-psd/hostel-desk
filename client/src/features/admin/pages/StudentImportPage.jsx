@@ -336,9 +336,9 @@ function ReviewStep({ session, fields, onChange, setView }) {
         ['total', 'Rows'], ['readyToImport', 'Ready to import', 'text-emerald-700'], ['warning', 'With warnings', 'text-amber-700'],
         ['invalid', 'Invalid', 'text-red-700'], ['duplicate', 'Duplicates in file', 'text-orange-700'], ['conflict', 'Conflicts', 'text-red-700'], ['existing', 'Already exist'],
       ]} />
-      {(s.missingRequired > 0 || s.invalidRooms > 0 || s.unresolvedDepartments > 0) && (
+      {(s.missingRequired > 0 || s.invalidRooms > 0 || s.unresolvedDepartments > 0 || s.unresolvedFaculty > 0) && (
         <Alert tone="warning">
-          {[s.missingRequired && `${s.missingRequired} row(s) miss required values`, s.invalidRooms && `${s.invalidRooms} row(s) have room problems`, s.unresolvedDepartments && `${s.unresolvedDepartments} row(s) have an unknown department`].filter(Boolean).join(' · ')}.
+          {[s.missingRequired && `${s.missingRequired} row(s) miss required values`, s.invalidRooms && `${s.invalidRooms} row(s) have room problems`, s.unresolvedDepartments && `${s.unresolvedDepartments} row(s) have an unknown department`, s.unresolvedFaculty && `${s.unresolvedFaculty} row(s) name a school, mentor, HOD or dean that doesn't match`].filter(Boolean).join(' · ')}.
           {' '}Hostels and rooms are never created by an import; add them first or correct the rows.
         </Alert>
       )}

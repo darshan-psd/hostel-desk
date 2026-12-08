@@ -1,5 +1,17 @@
 import {
+  BadgeCheck,
   BarChart3,
+  BellRing,
+  CircleX,
+  Clock,
+  FileCheck2,
+  Forward,
+  Hourglass,
+  ShieldCheck,
+  Ticket,
+  TicketCheck,
+  TicketPlus,
+  UserCog,
   Building,
   FileClock,
   MailCheck,
@@ -13,7 +25,6 @@ import {
   Mails,
   Network,
   UserMinus,
-  UserRoundSearch,
   UsersRound,
   Building2,
   ChartColumn,
@@ -80,6 +91,39 @@ function consoleNav(home, extra = []) {
   ];
 }
 
+/** Sidebar of an outpass approver (mentor, HOD, dean). */
+function approverNav(home, { students, pending, forwarded, approved = 'Approved', rejected = 'Rejected', reports = 'Reports', departments = false, analytics = false }) {
+  const list = `${home}/outpasses`;
+  return [
+    {
+      items: [
+        { label: 'Dashboard', to: home, icon: LayoutDashboard, end: true },
+        ...(departments ? [{ label: 'All Departments', to: `${home}/departments`, icon: Building2 }] : []),
+        { label: students, to: `${home}/students`, icon: GraduationCap },
+      ],
+    },
+    {
+      title: 'Outpass approvals',
+      items: [
+        { label: pending, to: `${list}/pending`, icon: Clock },
+        { label: approved, to: `${list}/approved`, icon: CircleCheckBig },
+        { label: rejected, to: `${list}/rejected`, icon: CircleX },
+        ...(forwarded ? [{ label: forwarded, to: `${list}/forwarded`, icon: Forward }] : []),
+        { label: 'Approval History', to: `${list}/history`, icon: History },
+        { label: reports, to: `${home}/outpass-reports`, icon: ClipboardMinus },
+        ...(analytics ? [{ label: 'Analytics', to: `${home}/outpass-analytics`, icon: BarChart3 }] : []),
+      ],
+    },
+    {
+      title: 'Account',
+      items: [
+        { label: 'Notifications', to: `${home}/notifications`, icon: Bell },
+        { label: 'My Profile', to: `${home}/profile`, icon: UserRound },
+      ],
+    },
+  ];
+}
+
 export const NAVIGATION = {
   student: [
     { items: [{ label: 'Dashboard', to: '/student', icon: LayoutDashboard, end: true }] },
@@ -90,6 +134,18 @@ export const NAVIGATION = {
         { label: 'My Complaints', to: '/student/complaints', icon: ClipboardList, end: true },
         { label: 'Track Complaint', to: '/student/track', icon: Route },
         { label: 'Complaint History', to: '/student/history', icon: History },
+      ],
+    },
+    {
+      title: 'Outpass',
+      items: [
+        { label: 'Outpass Dashboard', to: '/student/outpass', icon: Ticket, end: true },
+        { label: 'Apply Outpass', to: '/student/outpasses/new', icon: TicketPlus },
+        { label: 'My Applications', to: '/student/outpasses', icon: ClipboardList, end: true },
+        { label: 'Approval Tracking', to: '/student/outpasses/tracking', icon: Route },
+        { label: 'Approved Outpasses', to: '/student/outpasses/approved', icon: BadgeCheck },
+        { label: 'Generate Outpass', to: '/student/outpasses/generate', icon: FileCheck2 },
+        { label: 'Outpass History', to: '/student/outpasses/history', icon: History },
       ],
     },
     {
@@ -110,6 +166,33 @@ export const NAVIGATION = {
         { label: 'Monthly Reports', to: '/admin/monthly-reports', icon: CalendarRange },
       ],
     },
+    {
+      title: 'Outpass Management',
+      items: [
+        { label: 'Outpass Dashboard', to: '/admin/outpass', icon: Ticket, end: true },
+        { label: 'All Applications', to: '/admin/outpasses', icon: ClipboardList, end: true },
+        { label: 'Pending Mentor Approval', to: '/admin/outpasses/pending-mentor', icon: Clock },
+        { label: 'Pending HOD Approval', to: '/admin/outpasses/pending-hod', icon: Hourglass },
+        { label: 'Pending Dean Approval', to: '/admin/outpasses/pending-dean', icon: Hourglass },
+        { label: 'Approved Outpasses', to: '/admin/outpasses/approved', icon: CircleCheckBig },
+        { label: 'Rejected Applications', to: '/admin/outpasses/rejected', icon: CircleX },
+        { label: 'Generated Outpasses', to: '/admin/outpasses/generated', icon: FileCheck2 },
+        { label: 'Warden Notifications', to: '/admin/outpasses/warden-notifications', icon: BellRing },
+        { label: 'Outpass Policies', to: '/admin/outpass-policies', icon: ShieldCheck },
+        { label: 'Outpass Reports', to: '/admin/outpass-reports', icon: ChartColumn },
+        { label: 'Audit History', to: '/admin/outpass-audit', icon: ScrollText },
+      ],
+    },
+    {
+      title: 'Faculty Management',
+      items: [
+        { label: 'Mentors', to: '/admin/faculty/mentors', icon: UserRound },
+        { label: 'Heads of Department', to: '/admin/faculty/hods', icon: UsersRound },
+        { label: 'Deans', to: '/admin/faculty/deans', icon: BadgeCheck },
+        { label: 'Hostel Wardens', to: '/admin/faculty/wardens', icon: Building2 },
+        { label: 'Faculty Assignments', to: '/admin/outpass-assignments', icon: UserCog },
+      ],
+    },
     reportsNav('/admin', { admin: true, students: true }),
     {
       title: 'People',
@@ -118,7 +201,6 @@ export const NAVIGATION = {
         { label: 'Maintenance Staff', to: '/admin/staff', icon: HardHat },
         { label: 'Students', to: '/admin/students', icon: GraduationCap },
         { label: 'Deactivation Requests', to: '/admin/deactivation-requests', icon: UserMinus },
-        { label: 'Complaint Limits', to: '/admin/complaint-limits', icon: UserRoundSearch },
       ],
     },
     {
@@ -154,10 +236,24 @@ export const NAVIGATION = {
       title: 'Hostel',
       items: [
         { label: 'Students', to: '/warden/students', icon: GraduationCap },
-        { label: 'Complaint Limits', to: '/warden/complaint-limits', icon: UserRoundSearch },
+      ],
+    },
+    {
+      title: 'Outpass',
+      items: [
+        { label: 'Outpass Dashboard', to: '/warden/outpass', icon: Ticket, end: true },
+        { label: 'Approved Outpasses', to: '/warden/outpasses', icon: TicketCheck, end: true },
+        { label: 'Student Outpass History', to: '/warden/outpasses/students', icon: History },
+        { label: 'Outpass Notifications', to: '/warden/outpasses/notifications', icon: BellRing },
+        { label: 'Hostel Reports', to: '/warden/outpass-reports', icon: ClipboardMinus },
       ],
     },
   ]),
+  mentor: approverNav('/mentor', { students: 'Assigned Students', pending: 'Pending Approvals' }),
+  hod: approverNav('/hod', { students: 'Department Students', pending: 'Pending HOD Approvals', forwarded: 'Forwarded to Dean' }),
+  dean: approverNav('/dean', {
+    students: 'Students', pending: 'Pending Final Approvals', approved: 'Approved Outpasses', rejected: 'Rejected Applications', reports: 'Department Reports', departments: true, analytics: true,
+  }),
   estate_manager: consoleNav('/estate'),
   supervisor: consoleNav('/supervisor'),
   staff: [

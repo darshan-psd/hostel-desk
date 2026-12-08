@@ -116,7 +116,7 @@ export const KPI_DEFS = [
   { key: 'assigned', label: 'Assigned', unit: '', better: null, info: 'Assigned or accepted by maintenance staff, work not started.', drill: { group: 'assigned' } },
   { key: 'in_progress', label: 'In progress', unit: '', better: null, info: 'Work in progress or awaiting supervisor verification.', drill: { status: 'in_progress,completed,admin_review' } },
   { key: 'resolved', label: 'Resolved', unit: '', better: 'up', info: 'Resolved, verified by the student, or closed.', drill: { group: 'resolved' } },
-  { key: 'reopened', label: 'Reopened', unit: '', better: 'down', info: 'Complaints from this period reopened at least once.', drill: { group: 'reopened' } },
+  { key: 'reopened', label: 'Reopened', unit: '', better: 'down', info: 'Complaints from this period reopened at least once.', drill: { reopened: 'true' } },
   { key: 'escalated', label: 'Escalated', unit: '', better: 'down', info: 'Complaints escalated at least once.' },
   { key: 'overdue', label: 'Overdue', unit: '', better: 'down', info: 'Still open and past the SLA due time now.', drill: { overdue: 'true' } },
   { key: 'students', label: 'Registered students', unit: '', better: null, info: 'Active students currently allotted a room (in your scope). A point-in-time count: no comparison.' },
@@ -512,9 +512,11 @@ export async function getFeedbackReport(rawQuery, scope) {
 /** Filter options (hostels, blocks, floors, rooms, categories, staff) within the caller's scope. */
 export async function getFilterOptions(scope) {
   const p = params();
+  const isStaff = scope?.role === 'staff';
   const scoped = studentScopeSql(scope, p.add);
-  const loc = scoped ? `AND ${scoped}` : '';
-  const staffWhere = scope?.role === 'staff' ? `AND ms.user_id = ${p.add(scope.userId)}` : '';
+  // Maintenance staff filter their own work by category only; they don't get the hostel layout or their colleagues.
+  const loc = isStaff ? 'AND FALSE' : scoped ? `AND ${scoped}` : '';
+  const staffWhere = isStaff ? `AND ms.user_id = ${p.add(scope.userId)}` : '';
   const { rows } = await pool.query(
     `SELECT
        (SELECT COALESCE(json_agg(x ORDER BY x.name), '[]') FROM (SELECT DISTINCT h.id, h.name FROM hostels h JOIN blocks b ON b.hostel_id = h.id WHERE h.deleted_at IS NULL ${loc}) x) AS hostels,

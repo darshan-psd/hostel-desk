@@ -127,9 +127,9 @@ export async function findProfileById(userId, db = pool) {
                         FROM management_department_scopes ds JOIN departments dd ON dd.id = ds.department_id
                        WHERE ds.user_id = u.id), '[]') AS scope_departments,
             -- student lifecycle
-            s.account_status, s.academic_status, s.complaint_restricted,
+            s.account_status, s.academic_status,
             -- student + current room
-            s.register_number, s.department AS student_department, s.academic_year, s.verified_at,
+            s.register_number, s.department AS student_department, s.academic_year, s.section, s.verified_at,
             r.id AS room_id, r.room_number, f.floor_number, f.label AS floor_label,
             b.id AS block_id, b.name AS block_name, b.code AS block_code,
             h.id AS hostel_id, h.name AS hostel_name, h.code AS hostel_code,

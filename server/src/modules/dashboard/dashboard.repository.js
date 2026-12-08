@@ -1,5 +1,6 @@
 import { pool } from '../../config/db.js';
 import { SQL } from '../../constants/complaints.js';
+import { localSql } from '../../utils/time.js';
 
 const OPEN = SQL.OPEN('c');
 
@@ -45,9 +46,9 @@ export async function byHostel() {
 
 export async function byBlock(limit = 10) {
   const { rows } = await pool.query(
-    `SELECT b.id, b.name, h.code AS hostel_code, count(*) AS total, count(*) FILTER (WHERE ${OPEN}) AS open
+    `SELECT b.id, b.name, h.id AS hostel_id, h.code AS hostel_code, count(*) AS total, count(*) FILTER (WHERE ${OPEN}) AS open
        FROM complaints c JOIN rooms r ON r.id = c.room_id JOIN blocks b ON b.id = r.block_id JOIN hostels h ON h.id = b.hostel_id
-      WHERE c.deleted_at IS NULL GROUP BY b.id, b.name, h.code ORDER BY total DESC LIMIT $1`,
+      WHERE c.deleted_at IS NULL GROUP BY b.id, b.name, h.id, h.code ORDER BY total DESC LIMIT $1`,
     [limit],
   );
   return rows;
@@ -57,11 +58,11 @@ export async function byBlock(limit = 10) {
 export async function monthlyTrend(months = 12) {
   const { rows } = await pool.query(
     `WITH months AS (
-       SELECT generate_series(date_trunc('month', now()) - make_interval(months => $1::int - 1), date_trunc('month', now()), interval '1 month') AS month
+       SELECT generate_series(date_trunc('month', ${localSql('now()')}) - make_interval(months => $1::int - 1), date_trunc('month', ${localSql('now()')}), interval '1 month') AS month
      )
      SELECT to_char(m.month, 'YYYY-MM') AS month,
-            (SELECT count(*) FROM complaints c WHERE c.deleted_at IS NULL AND date_trunc('month', c.created_at) = m.month) AS submitted,
-            (SELECT count(*) FROM complaints c WHERE c.deleted_at IS NULL AND date_trunc('month', c.resolved_at) = m.month) AS resolved
+            (SELECT count(*) FROM complaints c WHERE c.deleted_at IS NULL AND date_trunc('month', ${localSql('c.created_at')}) = m.month) AS submitted,
+            (SELECT count(*) FROM complaints c WHERE c.deleted_at IS NULL AND date_trunc('month', ${localSql('c.resolved_at')}) = m.month) AS resolved
        FROM months m ORDER BY m.month`,
     [months],
   );

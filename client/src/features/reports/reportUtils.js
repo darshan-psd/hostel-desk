@@ -37,3 +37,22 @@ export function useReport(loader, extraDeps = []) {
   return { ...state, ...result, refresh: () => setFresh((n) => n + 1) };
 }
 
+
+/**
+ * Complaint list showing what a report figure counts: the same period and the
+ * same report filters, plus the figure's own `drill` filter.
+ */
+export function complaintListLink(home, period, filters, drill) {
+  const query = new URLSearchParams({ from: period.start, to: period.end });
+  for (const key of ['hostelId', 'blockId', 'floorId', 'roomId', 'categoryId']) if (filters[key]) query.set(key, filters[key]);
+  if (filters.staffId) query.set('workedById', filters.staffId);
+  if (filters.priority?.length) query.set('priority', filters.priority.join(','));
+  if (filters.status?.length) query.set('status', filters.status.join(','));
+  for (const [key, value] of Object.entries(drill)) {
+    // A status figure within a status filter counts only the statuses in both.
+    const both = key === 'status' && filters.status?.length ? value.split(',').filter((status) => filters.status.includes(status)) : null;
+    if (both && !both.length) return undefined;
+    query.set(key, both ? both.join(',') : value);
+  }
+  return `${home}/complaints?${query}`;
+}

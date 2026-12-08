@@ -2,7 +2,7 @@ import { withTransaction } from '../../config/db.js';
 import { PRIORITY_LABELS } from '../../constants/complaints.js';
 import { CONSOLE_ROLES, ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
-import { assertComplaintInScope, loadScope } from '../access/scope.js';
+import { assertComplaintInScope, complaintInScope, loadScope } from '../access/scope.js';
 import { recordAdminAction } from '../audit/audit.service.js';
 import * as notifications from '../notifications/notifications.service.js';
 import { getMaxComplaintImages, getReopenWindowDays, getSlaHours } from '../settings/settings.service.js';
@@ -63,6 +63,16 @@ async function endAssignment(db, assignmentId, actorId, reason) {
   );
 }
 
+/** After their assignment ends, staff can still open a complaint only if they completed work on it. */
+async function staffKeepsAccess(db, complaintId, staffId) {
+  if (!staffId) return false;
+  const { rowCount } = await db.query(
+    'SELECT 1 FROM complaint_assignments WHERE complaint_id = $1 AND staff_id = $2 AND completed_at IS NOT NULL LIMIT 1',
+    [complaintId, staffId],
+  );
+  return rowCount > 0;
+}
+
 const detailFor = (actor, complaintId) => loadComplaintDetail(complaintId, actor);
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -83,21 +93,36 @@ export async function review(actor, complaintId, { note }) {
 /**
  * Route the complaint to a department and/or supervisor (Warden: "forward to the
  * appropriate department"; Estate Manager / Admin: "assign to a supervisor").
+ *
+ * When the department changes without an explicit supervisor, the department's
+ * default takes over. If it has none, the current supervisor stays only if they
+ * cover the new department; otherwise the complaint has no supervisor and shows
+ * up as such for management.
+ *
+ * A manager limited to some departments may forward a complaint out of their own
+ * scope. They can't read it afterwards, so they get a short summary with
+ * `leftScope: true` instead of the full detail.
  */
 export async function forward(actor, complaintId, { departmentId, supervisorId, note }) {
-  await withComplaint(actor, complaintId, async (db, complaint, _open, context) => {
+  const summaryIfLeftScope = await withComplaint(actor, complaintId, async (db, complaint, _open, context) => {
     assertEvent('forward', actor.role, complaint.status);
     const department = departmentId ? await routing.requireActiveDepartment(departmentId, db) : null;
     const targetDepartmentId = department?.id ?? complaint.department_id;
 
+    const departmentChanged = Boolean(department) && department.id !== complaint.department_id;
+
     let supervisor = null;
+    let nextSupervisorId = complaint.supervisor_id;
     if (supervisorId) {
       supervisor = await routing.requireSupervisorFor(supervisorId, targetDepartmentId, db);
-    } else if (department && department.id !== complaint.department_id) {
-      supervisor = await routing.defaultSupervisorFor(department, db);
+      nextSupervisorId = supervisor.id;
+    } else if (departmentChanged) {
+      supervisor =
+        (await routing.defaultSupervisorFor(department, db)) ?? (await routing.currentSupervisorFor(complaint, targetDepartmentId, db));
+      nextSupervisorId = supervisor?.id ?? null;
     }
-    const supervisorChanged = supervisor && supervisor.id !== complaint.supervisor_id;
-    const departmentChanged = department && department.id !== complaint.department_id;
+    const supervisorChanged = nextSupervisorId !== complaint.supervisor_id;
+    const newSupervisor = supervisorChanged ? supervisor : null;
     if (!supervisorChanged && !departmentChanged) {
       throw ApiError.conflict('The complaint is already with that department and supervisor.', 'NO_CHANGE');
     }
@@ -105,21 +130,23 @@ export async function forward(actor, complaintId, { departmentId, supervisorId, 
     await db.query(
       `UPDATE complaints
           SET department_id = $2,
-              supervisor_id = CASE WHEN $3::int IS NULL THEN supervisor_id ELSE $3::int END,
-              supervisor_assigned_at = CASE WHEN $3::int IS NULL THEN supervisor_assigned_at ELSE now() END
+              supervisor_id = $3::int,
+              supervisor_assigned_at = CASE WHEN $3::int IS NULL THEN NULL
+                                            WHEN supervisor_id IS DISTINCT FROM $3::int THEN now()
+                                            ELSE supervisor_assigned_at END
         WHERE id = $1`,
-      [complaint.id, targetDepartmentId, supervisorChanged ? supervisor.id : null],
+      [complaint.id, targetDepartmentId, nextSupervisorId],
     );
     const departmentName = department?.name ?? context.departmentName ?? null;
     const metadata = {
       departmentId: targetDepartmentId,
       departmentName,
-      supervisorId: supervisorChanged ? supervisor.id : complaint.supervisor_id,
-      supervisorName: supervisorChanged ? supervisor.full_name : null,
+      supervisorId: nextSupervisorId,
+      supervisorName: newSupervisor?.full_name ?? null,
     };
     const summary = [
       departmentChanged && `Forwarded to ${department.name}`,
-      supervisorChanged && `Supervisor: ${supervisor.full_name}`,
+      newSupervisor && `Supervisor: ${newSupervisor.full_name}`,
     ]
       .filter(Boolean)
       .join(' · ');
@@ -134,7 +161,7 @@ export async function forward(actor, complaintId, { departmentId, supervisorId, 
       complaint: forEvent(complaint),
       actor,
       context: { ...context, supervisorId: metadata.supervisorId, departmentId: targetDepartmentId },
-      supervisorId: supervisorChanged ? supervisor.id : null,
+      supervisorId: newSupervisor?.id ?? null,
       departmentName,
       note,
     });
@@ -146,8 +173,18 @@ export async function forward(actor, complaintId, { departmentId, supervisorId, 
       { status: from, departmentId: complaint.department_id, supervisorId: complaint.supervisor_id },
       { status: complaint.status, departmentId: targetDepartmentId, supervisorId: metadata.supervisorId },
     );
+
+    const moved = { ...complaint, department_id: targetDepartmentId, supervisor_id: nextSupervisorId };
+    if (complaintInScope(await loadScope(actor, db), moved)) return null;
+    return {
+      id: complaint.id,
+      ticketId: complaint.ticket_id,
+      leftScope: true,
+      department: departmentName ? { id: targetDepartmentId, name: departmentName } : null,
+      supervisor: supervisor ? { id: supervisor.id, fullName: supervisor.full_name } : null,
+    };
   });
-  return detailFor(actor, complaintId);
+  return summaryIfLeftScope ?? detailFor(actor, complaintId);
 }
 
 export async function assign(actor, complaintId, { staffId, note }) {
@@ -199,6 +236,7 @@ export async function assign(actor, complaintId, { staffId, note }) {
       staffId,
       staffName: staff.full_name,
       previousStaffId,
+      previousStaffKeepsAccess: await staffKeepsAccess(db, complaint.id, previousStaffId),
       note,
       location: context.location,
       studentName: context.studentName,
@@ -335,7 +373,12 @@ async function closeNegative(actor, complaintId, action, toStatus, reason) {
     const from = complaint.status;
     if (open) await endAssignment(db, open.id, actor.id, toStatus);
     await changeStatus(db, complaint, toStatus, { actorId: actor.id, actorRole: actor.role, note: reason, event: toStatus });
-    await notifications.complaintEvent(db, toStatus, { complaint: forEvent(complaint), staffId: open?.staff_id, note: reason });
+    await notifications.complaintEvent(db, toStatus, {
+      complaint: forEvent(complaint),
+      staffId: open?.staff_id,
+      staffKeepsAccess: await staffKeepsAccess(db, complaint.id, open?.staff_id),
+      note: reason,
+    });
     await audit(db, actor, complaint, `complaint.${toStatus}`, { status: from }, { status: toStatus, reason });
   });
   return detailFor(actor, complaintId);
@@ -474,7 +517,9 @@ export async function addStaffRemark(actor, complaintId, { body }) {
 /** Inspect + store photos before taking the row lock; undo on failure. */
 async function withPhotos(actor, complaintId, files, kind, work) {
   if (!files.length) return withComplaint(actor, complaintId, (db, complaint, open, context) => work(db, complaint, open, context, []));
-  const remaining = (await getMaxComplaintImages()) - (await complaintsRepository.countImages(complaintId, kind));
+  // The limit applies to each round of work (and each reopen), not to the complaint's whole life.
+  const used = kind === 'completion' ? await complaintsRepository.countCompletionImagesThisRound(complaintId) : 0;
+  const remaining = (await getMaxComplaintImages()) - used;
   const saved = await storeImages(inspectImages(files, Math.max(0, remaining)));
   try {
     return await withComplaint(actor, complaintId, (db, complaint, open, context) => work(db, complaint, open, context, saved));

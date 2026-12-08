@@ -1,5 +1,6 @@
 import { pool } from '../../config/db.js';
 import { SQL } from '../../constants/complaints.js';
+import { dayEndSql, dayStartSql, localSql } from '../../utils/time.js';
 
 const OPEN = SQL.OPEN('c');
 const DONE = `c.status IN ${SQL.DONE}`;
@@ -15,8 +16,8 @@ function scope({ from, to, hostelId }, alias = 'c') {
     params.push(value);
     return `$${params.length}`;
   };
-  if (from) where.push(`${alias}.created_at >= ${add(from)}::date`);
-  if (to) where.push(`${alias}.created_at < ${add(to)}::date + 1`);
+  if (from) where.push(`${alias}.created_at >= ${dayStartSql(add(from))}`);
+  if (to) where.push(`${alias}.created_at < ${dayEndSql(add(to))}`);
   if (hostelId) where.push(`h.id = ${add(hostelId)}`);
   return { where: where.join(' AND '), params, add };
 }
@@ -78,13 +79,13 @@ export async function grouped(filters, dimension) {
 
 export async function monthly(filters) {
   const { where, params, add } = scope(filters);
-  const start = filters.from ? `date_trunc('month', ${add(filters.from)}::date)` : `date_trunc('month', now()) - interval '11 months'`;
-  const end = filters.to ? `date_trunc('month', ${add(filters.to)}::date)` : `date_trunc('month', now())`;
+  const start = filters.from ? `date_trunc('month', ${add(filters.from)}::date::timestamp)` : `date_trunc('month', ${localSql('now()')}) - interval '11 months'`;
+  const end = filters.to ? `date_trunc('month', ${add(filters.to)}::date::timestamp)` : `date_trunc('month', ${localSql('now()')})`;
   const { rows } = await pool.query(
     `WITH months AS (SELECT generate_series(${start}, ${end}, interval '1 month') AS month)
      SELECT to_char(m.month, 'YYYY-MM') AS month,
-            (SELECT count(*) ${BASE_FROM} WHERE ${where} AND date_trunc('month', c.created_at) = m.month) AS submitted,
-            (SELECT count(*) ${BASE_FROM} WHERE ${where} AND date_trunc('month', c.resolved_at) = m.month) AS resolved
+            (SELECT count(*) ${BASE_FROM} WHERE ${where} AND date_trunc('month', ${localSql('c.created_at')}) = m.month) AS submitted,
+            (SELECT count(*) ${BASE_FROM} WHERE ${where} AND date_trunc('month', ${localSql('c.resolved_at')}) = m.month) AS resolved
        FROM months m ORDER BY m.month LIMIT 36`,
     params,
   );

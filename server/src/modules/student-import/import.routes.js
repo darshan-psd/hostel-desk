@@ -8,7 +8,7 @@ import { sendCsv, toCsv } from '../../utils/csv.js';
 import { actorFrom } from '../../utils/request.js';
 import { sendCreated, sendSuccess } from '../../utils/response.js';
 import { paginationSchema } from '../../utils/validators.js';
-import { FIELDS } from './import.fields.js';
+import { FIELDS, SENSITIVE_FIELDS } from './import.fields.js';
 import * as service from './import.service.js';
 import { buildTemplate } from './import.template.js';
 
@@ -89,7 +89,7 @@ router.patch('/:id/rows/:rowId', validate({
   body: z.object({
     overrides: z.partialRecord(z.enum(fields), z.union([z.string().max(255), z.number(), z.null()])).optional(),
     excluded: z.boolean().optional(),
-    approve: z.partialRecord(z.enum(['full_name', 'email', 'room']), z.boolean()).optional(),
+    approve: z.partialRecord(z.enum(SENSITIVE_FIELDS), z.boolean()).optional(),
   }).strict(),
 }), async (req, res) => sendSuccess(res, await service.updateRow(actorFrom(req), sid(req), req.validated.params.rowId, req.validated.body)));
 router.post('/:id/rows/:rowId/reset', validate({ params: rowParams }), async (req, res) => sendSuccess(res, await service.resetRow(actorFrom(req), sid(req), req.validated.params.rowId)));

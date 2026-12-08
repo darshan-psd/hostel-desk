@@ -300,6 +300,9 @@ function kpiGrid(doc, kpis) {
   doc.y += 6;
 }
 
+// Also used by the outpass reports.
+export { hbars, heading, table };
+
 // ─── Sections ───────────────────────────────────────────────────────────────
 
 function cover(doc, meta) {

@@ -12,7 +12,7 @@ export default function ComplaintDetailsCard({ complaint, showStudent = false, s
     { label: 'Problem', value: complaint.problem.isOther ? `Other: ${complaint.customProblem}` : complaint.problem.title },
     ...(complaint.stateClassification ? [{ label: 'State / menu section', value: complaint.stateClassification.name }] : []),
     ...(complaint.department ? [{ label: 'Handled by', value: complaint.department.name }] : []),
-    ...(complaint.supervisor ? [{ label: 'Supervisor', value: complaint.supervisor.fullName }] : []),
+    ...(complaint.supervisor ? [{ label: 'Supervisor', value: `${complaint.supervisor.fullName}${showContact && complaint.supervisor.isActive === false ? ' (deactivated)' : ''}` }] : []),
     { label: 'Location', value: `Room ${location.roomNumber}, ${location.floor.label ?? `Floor ${location.floor.number}`}, ${location.block.name}, ${location.hostel.name}` },
     { label: 'Submitted', value: formatDateTime(complaint.createdAt) },
   ];

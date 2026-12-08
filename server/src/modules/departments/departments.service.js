@@ -24,14 +24,14 @@ const departmentDto = (row) => ({
   isMaintenance: row.is_maintenance,
   description: row.description,
   isActive: row.is_active,
-  defaultSupervisor: row.default_supervisor_id ? { id: row.default_supervisor_id, fullName: row.default_supervisor_name } : null,
+  defaultSupervisor: row.default_supervisor_id ? { id: row.default_supervisor_id, fullName: row.default_supervisor_name, isActive: row.default_supervisor_active } : null,
   categories: row.categories ?? [],
   staffCount: row.staff_count ?? 0,
   openComplaints: row.open_complaints ?? 0,
 });
 
 const DEPT_SELECT = `
-  SELECT d.*, su.full_name AS default_supervisor_name,
+  SELECT d.*, su.full_name AS default_supervisor_name, su.is_active AS default_supervisor_active,
          COALESCE((SELECT json_agg(json_build_object('id', c.id, 'name', c.name) ORDER BY c.display_order)
                      FROM complaint_categories c WHERE c.department_id = d.id AND c.deleted_at IS NULL), '[]') AS categories,
          (SELECT count(*) FROM maintenance_staff ms JOIN users u ON u.id = ms.user_id
@@ -139,6 +139,20 @@ export async function deleteDepartment(actor, id) {
     if (rows[0].total > 0) {
       throw ApiError.conflict(
         `"${department.name}" has ${rows[0].total} complaint(s), so it can't be deleted. Deactivate it instead.`,
+        'DEPARTMENT_IN_USE',
+      );
+    }
+    // An account without departments covers all of them, so removing someone's only department would widen their access.
+    const { rows: onlyHere } = await db.query(
+      `SELECT u.full_name FROM management_department_scopes s JOIN users u ON u.id = s.user_id
+        WHERE s.department_id = $1 AND u.deleted_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM management_department_scopes o WHERE o.user_id = s.user_id AND o.department_id <> $1)
+        ORDER BY u.full_name`,
+      [id],
+    );
+    if (onlyHere.length) {
+      throw ApiError.conflict(
+        `"${department.name}" is the only department of ${onlyHere.map((row) => row.full_name).join(', ')}. Give them another department under Management Users first.`,
         'DEPARTMENT_IN_USE',
       );
     }

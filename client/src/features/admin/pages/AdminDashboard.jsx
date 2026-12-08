@@ -61,7 +61,7 @@ export default function AdminDashboard() {
     { label: 'Assigned', value: cards?.assigned, icon: UserCheck, tone: 'violet', to: '/admin/complaints?group=assigned' },
     { label: 'In progress', value: cards?.inProgress, icon: Hammer, tone: 'amber', to: '/admin/complaints?status=in_progress' },
     { label: 'Pending verification', value: cards?.completed, icon: ClipboardCheck, tone: 'teal', to: '/admin/complaints?group=awaitingReview', hint: 'Supervisor checking the work' },
-    { label: 'Resolved', value: cards?.resolved, icon: CircleCheckBig, tone: 'green', to: '/admin/complaints?status=resolved' },
+    { label: 'Resolved', value: cards?.resolved, icon: CircleCheckBig, tone: 'green', to: '/admin/complaints?group=resolved' },
     { label: 'High priority', value: cards?.highPriority, icon: TriangleAlert, tone: 'orange', to: '/admin/complaints?group=open&priority=high', hint: 'Open' },
     { label: 'Emergency', value: cards?.emergency, icon: Siren, tone: 'red', to: '/admin/complaints?group=open&priority=emergency', hint: 'Open', highlight: cards?.emergency > 0 },
   ];
@@ -98,7 +98,7 @@ export default function AdminDashboard() {
             <Card className="mb-6">
               <CardBody className="flex flex-wrap gap-2">
                 {extraCards?.escalated > 0 && (
-                  <Button size="sm" variant="secondary" to="/admin/complaints?escalated=true">
+                  <Button size="sm" variant="secondary" to="/admin/complaints?group=open&escalated=true">
                     {extraCards.escalated} escalated
                   </Button>
                 )}
@@ -185,7 +185,7 @@ export default function AdminDashboard() {
               <BarList data={charts?.byHostel} onSelect={(row) => go({ hostelId: row.id })} />
             </ChartCard>
             <ChartCard title="Complaints by block" description="Top 10 blocks." loading={loading}>
-              <BarList data={charts?.byBlock} onSelect={(row) => go({ blockId: row.id })} />
+              <BarList data={charts?.byBlock} onSelect={(row) => go({ hostelId: row.hostelId, blockId: row.id })} />
             </ChartCard>
             <ChartCard title="Staff workload" description="Open assignments per staff member." loading={loading}>
               <WorkloadChart data={charts?.staffWorkload} />

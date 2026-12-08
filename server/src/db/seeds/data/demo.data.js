@@ -51,6 +51,18 @@ export const MANAGEMENT = [
   { code: 'SUP-SVC', role: 'supervisor', fullName: 'M. Joseph', email: 'supervisor.services@example.com', mobile: '9876500006', designation: 'Services Supervisor', departments: ['LNDRY', 'SEC', 'GEN'], defaultFor: ['LNDRY', 'SEC', 'GEN'] },
 ];
 
+/**
+ * Outpass approvers (DSU GatePass) and what they cover. `classes` are
+ * [department, academic year] pairs; a dean's `school` is created with every demo department.
+ */
+export const ACADEMIC_STAFF = [
+  { code: 'MEN-CSE', role: 'mentor', fullName: 'Dr. N. Kavitha', email: 'mentor.cse@example.com', mobile: '9876503001', designation: 'Assistant Professor, CSE', classes: [['Computer Science and Engineering', 3]] },
+  { code: 'MEN-IT', role: 'mentor', fullName: 'T. Arul', email: 'mentor.it@example.com', mobile: '9876503002', designation: 'Assistant Professor, IT', classes: [['Information Technology', 4]] },
+  { code: 'HOD-CSE', role: 'hod', fullName: 'Dr. B. Ramesh', email: 'hod.cse@example.com', mobile: '9876503003', designation: 'Head of CSE', departments: ['Computer Science and Engineering'] },
+  { code: 'HOD-IT', role: 'hod', fullName: 'Dr. G. Malathi', email: 'hod.it@example.com', mobile: '9876503004', designation: 'Head of IT', departments: ['Information Technology'] },
+  { code: 'DEAN-SET', role: 'dean', fullName: 'Dr. V. Subramanian', email: 'dean.set@example.com', mobile: '9876503005', designation: 'Dean, Engineering and Technology', school: { name: 'School of Engineering and Technology', code: 'SET' } },
+];
+
 /** The college roster used for identity verification during QR registration. */
 export const STUDENT_REGISTRY = [
   { registerNumber: '22CSE1001', fullName: 'Priya Sharma', department: 'Computer Science and Engineering', academicYear: 3, email: 'priya.sharma@example.com', mobile: '9876502001', dateOfBirth: '2004-03-14' },

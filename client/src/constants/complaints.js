@@ -66,6 +66,7 @@ export const STATUS_FILTER_OPTIONS = Object.freeze([
   { value: 'group:assigned', label: 'Assigned / accepted' },
   { value: 'group:awaitingReview', label: 'Pending verification' },
   { value: 'group:awaitingConfirmation', label: 'Awaiting student confirmation' },
+  { value: 'group:resolved', label: 'Resolved, verified or closed' },
   { value: 'group:awaitingClosure', label: 'Ready to close' },
   { value: 'group:reopened', label: 'Reopened' },
   { value: 'group:history', label: 'Finished (resolved, verified, closed, rejected, cancelled)' },
@@ -120,11 +121,4 @@ export const ACCOUNT_STATUS = Object.freeze({
   inactive: { label: 'Inactive', tone: 'gray' },
   suspended: { label: 'Suspended', tone: 'orange' },
   deactivated: { label: 'Deactivated', tone: 'red' },
-});
-
-export const LIMIT_STATUS = Object.freeze({
-  normal: { label: 'Normal', tone: 'green' },
-  near_limit: { label: 'Near limit', tone: 'amber' },
-  at_limit: { label: 'At limit', tone: 'orange' },
-  exceeded: { label: 'Exceeded', tone: 'red' },
 });

@@ -19,15 +19,15 @@ function toApiError(err) {
 
   if (err.name === 'MulterError') {
     const messages = {
-      LIMIT_FILE_SIZE: `Each photo must be ${env.MAX_UPLOAD_MB} MB or smaller`,
-      LIMIT_FILE_COUNT: 'Too many photos attached',
-      LIMIT_UNEXPECTED_FILE: 'Too many photos attached',
+      LIMIT_FILE_SIZE: `Each file must be ${env.MAX_UPLOAD_MB} MB or smaller`,
+      LIMIT_FILE_COUNT: 'Too many files attached',
+      LIMIT_UNEXPECTED_FILE: 'Too many files attached',
       LIMIT_PART_COUNT: 'The form has too many parts',
       LIMIT_FIELD_COUNT: 'The form has too many fields',
       LIMIT_FIELD_VALUE: 'One of the form fields is too long',
     };
     const message = messages[err.code] ?? 'The upload could not be processed';
-    return ApiError.validation(message, { images: message });
+    return ApiError.validation(message, { images: message, attachments: message });
   }
 
   // PostgreSQL error codes: https://www.postgresql.org/docs/current/errcodes-appendix.html
@@ -43,6 +43,9 @@ function toApiError(err) {
     case '22P02':
     case '22007':
     case '22008':
+    case '22003': // number out of range, e.g. an id above the integer limit
+    case '22021': // invalid byte sequence, e.g. a NUL character
+    case '22P05': // the same inside a JSON value
       return ApiError.badRequest('One or more values have an invalid format.', 'INVALID_INPUT');
     default:
       break;

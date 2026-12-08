@@ -38,7 +38,7 @@ export async function createStudent(
   // Carry over the optional details an administrator entered or imported for this student.
   await db.query(
     `UPDATE students s
-        SET course = sr.course, batch = sr.batch, admission_date = sr.admission_date, bed_number = sr.bed_number,
+        SET course = sr.course, batch = sr.batch, section = sr.section, admission_date = sr.admission_date, bed_number = sr.bed_number,
             alternate_mobile = sr.alternate_mobile, expected_graduation_date = sr.expected_graduation_date,
             admission_year = COALESCE(extract(year from sr.admission_date)::smallint, s.admission_year)
        FROM student_registry sr

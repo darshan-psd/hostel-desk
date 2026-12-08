@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Ban,
@@ -123,11 +123,12 @@ const REVIEW_ALERT = {
   admin: 'Check the completion photos and remarks, then verify the work or send it back. The supervisor normally does this.',
   supervisor: 'Check the completion photos and remarks, then verify the work or send it back.',
   warden: 'The supervisor is checking the completed work.',
-  estate_manager: 'The supervisor is checking the completed work.',
+  estate_manager: 'Check the completion photos and remarks, then verify the work or send it back. The supervisor normally does this.',
 };
 
 export default function AdminComplaintDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const toast = useToast();
   const { api, base, role, isAdmin } = useConsole();
   const { data, loading, error, reload } = useAsync((signal) => api.complaints.get(id, { signal }), [id, api]);
@@ -155,6 +156,15 @@ export default function AdminComplaintDetailPage() {
     setComplaint(next);
     setDialog(null);
     if (message) toast.success(message);
+  };
+  const forwarded = (next) => {
+    if (!next.leftScope) {
+      updated(next, 'Complaint forwarded.');
+      return;
+    }
+    // Forwarded to a department this manager doesn't cover: they can't open it any more.
+    toast.success(`${next.ticketId} forwarded${next.department ? ` to ${next.department.name}` : ''}. It is no longer in your list.`);
+    navigate(`${base}/complaints`, { replace: true });
   };
   const reasonConfig = REASON_DIALOGS[dialog];
 
@@ -289,7 +299,7 @@ export default function AdminComplaintDetailPage() {
           departments={lookups.data?.departments}
           supervisors={lookups.data?.supervisors}
           onClose={() => setDialog(null)}
-          onForwarded={(next) => updated(next, 'Complaint forwarded.')}
+          onForwarded={forwarded}
         />
       )}
       {dialog === 'priority' && <PriorityDialog open complaint={current} onClose={() => setDialog(null)} onChanged={(next) => updated(next, 'Priority updated.')} />}

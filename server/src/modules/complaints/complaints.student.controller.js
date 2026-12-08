@@ -8,7 +8,7 @@ export async function dashboard(req, res) {
 }
 
 export async function formOptions(req, res) {
-  sendSuccess(res, await complaintsService.getComplaintFormOptions(req.user.id));
+  sendSuccess(res, await complaintsService.getComplaintFormOptions());
 }
 
 export async function create(req, res) {

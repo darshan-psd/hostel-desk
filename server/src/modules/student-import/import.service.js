@@ -9,6 +9,10 @@ import { recordAdminAction } from '../audit/audit.service.js';
 import { clearSettingsCache, getStudentImportSettings, saveSetting } from '../settings/settings.service.js';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { assignTarget } from '../outpass/outpass.admin.service.js';
+import { transferPending } from '../outpass/outpass.approvals.js';
+import { auditConfig } from '../outpass/outpass.audit.js';
+import { LEVELS } from '../outpass/outpass.constants.js';
 import { FIELD_BY_KEY } from './import.fields.js';
 import { applyManualMapping, autoMap, checkMapping, finalFieldColumns } from './import.mapping.js';
 import { detectFileType, defaultSheet, extractSheet, listSheets, readWorkbook } from './import.parse.js';
@@ -272,6 +276,11 @@ export async function runValidation(session, db) {
       r.changes.room.currentLabel = cur ? roomLabel(cur) : null;
       r.changes.room.incomingLabel = inc ? roomLabel(inc) : null;
     }
+    if (r.changes?.mentor) {
+      const name = (id) => refs.faculty.find((f) => f.id === Number(id))?.full_name ?? null;
+      r.changes.mentor.currentLabel = name(r.changes.mentor.current);
+      r.changes.mentor.incomingLabel = name(r.changes.mentor.incoming);
+    }
   }
   await writeResults(db, results);
   const merged = rows.map((row) => {
@@ -477,6 +486,7 @@ const EDITABLE_COLUMNS = {
   academic_year: ['academic_year', 'students', 'academic_year'],
   course: ['course', 'students', 'course'],
   batch: ['batch', 'students', 'batch'],
+  section: ['section', 'students', 'section'],
   admission_date: ['admission_date', 'students', 'admission_date'],
   expected_graduation: ['expected_graduation_date', 'students', 'expected_graduation_date'],
   bed_number: ['bed_number', 'students', 'bed_number'],
@@ -491,6 +501,11 @@ async function applyUpdate(db, actor, row) {
   let room = null;
   for (const [field, c] of approved) {
     if (field === 'room') { room = Number(c.incoming); continue; }
+    if (field === 'mentor') {
+      const target = row.match_registry_id ? { registry_id: row.match_registry_id } : { student_id: row.match_user_id };
+      await assignTarget(db, actor, 'mentor', Number(c.incoming), target, { transfer: false });
+      continue;
+    }
     const [rosterCol, table, col] = EDITABLE_COLUMNS[field];
     roster[rosterCol] = c.incoming;
     (table === 'users' ? users : students)[col] = c.incoming;
@@ -556,17 +571,17 @@ async function executeImport(claimed) {
       const payload = chunk.map((r) => ({
         register_number: r.normalized.register_number, full_name: r.normalized.full_name, department: r.normalized.department,
         academic_year: r.normalized.academic_year, email: r.normalized.email, mobile: r.normalized.mobile ?? null,
-        alternate_mobile: r.normalized.alternate_mobile ?? null, course: r.normalized.course ?? null, batch: r.normalized.batch ?? null,
+        alternate_mobile: r.normalized.alternate_mobile ?? null, course: r.normalized.course ?? null, batch: r.normalized.batch ?? null, section: r.normalized.section ?? null,
         admission_date: r.normalized.admission_date ?? null, expected_graduation_date: r.normalized.expected_graduation ?? null,
         allocated_room_id: r.resolved.roomId ?? null, bed_number: r.normalized.bed_number ?? null,
       }));
       const { rows: inserted } = await db.query(
-        `INSERT INTO student_registry (register_number, full_name, department, academic_year, email, mobile, alternate_mobile, course, batch,
+        `INSERT INTO student_registry (register_number, full_name, department, academic_year, email, mobile, alternate_mobile, course, batch, section,
                                        admission_date, expected_graduation_date, allocated_room_id, bed_number, source, import_session_id, created_by, updated_by)
-         SELECT x.register_number, x.full_name, x.department, x.academic_year, x.email, x.mobile, x.alternate_mobile, x.course, x.batch,
+         SELECT x.register_number, x.full_name, x.department, x.academic_year, x.email, x.mobile, x.alternate_mobile, x.course, x.batch, x.section,
                 x.admission_date, x.expected_graduation_date, x.allocated_room_id, x.bed_number, 'excel', $2, $3, $3
            FROM jsonb_to_recordset($1::jsonb) AS x(register_number text, full_name text, department text, academic_year smallint, email text,
-                mobile text, alternate_mobile text, course text, batch text, admission_date date, expected_graduation_date date,
+                mobile text, alternate_mobile text, course text, batch text, section text, admission_date date, expected_graduation_date date,
                 allocated_room_id int, bed_number text)
          ON CONFLICT DO NOTHING
          RETURNING id, register_number`,
@@ -579,12 +594,22 @@ async function executeImport(claimed) {
           imported += 1;
         } else failedIds.push(r.id);
       }
+      // New students can't have an assignment yet. Naming the class mentor needs no individual one.
+      const mentors = chunk.filter((r) => r.result && r.resolved.mentorId && r.resolved.mentorId !== r.resolved.classMentorId);
+      if (mentors.length) {
+        await db.query(
+          'INSERT INTO mentor_assignments (mentor_id, registry_id, assigned_by) SELECT x.m, x.r, $3 FROM unnest($1::int[], $2::int[]) AS x(m, r)',
+          [mentors.map((r) => r.resolved.mentorId), mentors.map((r) => r.result), actor.id],
+        );
+        await auditConfig(db, actor, 'mentor_assignment.imported', { entityType: 'student_import', entityId: session.id, entityLabel: session.file_name, next: { students: mentors.length } });
+      }
     }
     if (failedIds.length && session.import_mode === 'strict') {
       throw ApiError.conflict(`${failedIds.length} student(s) were registered by someone else while importing. Nothing was imported; validate and confirm again.`, 'CONCURRENT_CHANGE');
     }
     let updated = 0;
     for (const r of updates) if (await applyUpdate(db, actor, r)) { r.updatedOk = true; updated += 1; }
+    if (updates.some((r) => r.updatedOk && r.changes.mentor?.approved)) await transferPending(db, actor, LEVELS[0]);
 
     // Final row states.
     const finalRows = rows.map((r) => {
@@ -687,6 +712,7 @@ export async function rollbackImport(actor, id, { reason }) {
         RETURNING sr.id`,
       [id, actor.id, `Import rolled back: ${reason}`],
     );
+    await db.query('UPDATE mentor_assignments SET ended_at = now(), ended_by = $2 WHERE ended_at IS NULL AND registry_id = ANY($1::int[])', [rows.map((r) => r.id), actor.id]);
     const { rows: kept } = await db.query(
       `SELECT count(*) AS n FROM student_registry sr WHERE sr.import_session_id = $1
           AND EXISTS (SELECT 1 FROM students s WHERE s.registry_id = sr.id OR s.register_number = sr.register_number)`,

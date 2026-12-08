@@ -1,5 +1,6 @@
 import { pool } from '../../config/db.js';
 import { likePattern } from '../../utils/request.js';
+import { dayEndSql, dayStartSql } from '../../utils/time.js';
 
 export async function insertAuditLog(entry, db = pool) {
   await db.query(
@@ -33,8 +34,8 @@ export async function listAuditLogs({ adminId, actorRole, action, entityType, fr
   if (actorRole) where.push(`l.actor_role = ${add(actorRole)}`);
   if (action) where.push(`l.action = ${add(action)}`);
   if (entityType) where.push(`l.entity_type = ${add(entityType)}`);
-  if (from) where.push(`l.created_at >= ${add(from)}::date`);
-  if (to) where.push(`l.created_at < ${add(to)}::date + 1`);
+  if (from) where.push(`l.created_at >= ${dayStartSql(add(from))}`);
+  if (to) where.push(`l.created_at < ${dayEndSql(add(to))}`);
   if (search) {
     const pattern = add(likePattern(search));
     where.push(`(l.entity_label ILIKE ${pattern} OR l.admin_name ILIKE ${pattern} OR l.action ILIKE ${pattern} OR l.entity_id ILIKE ${pattern})`);

@@ -14,7 +14,7 @@
     "db:seed:demo": "npm run db:seed:demo --prefix server",
     "db:reset": "npm run db:reset --prefix server",
     "db:setup": "npm run db:create && npm run db:migrate && npm run db:seed:demo",
-    "test": "npm test --prefix server",
+    "test": "npm test --prefix server && npm test --prefix client",
     "lint": "npm run lint --prefix client",
     "build": "npm run build --prefix client",
     "start": "npm start --prefix server",

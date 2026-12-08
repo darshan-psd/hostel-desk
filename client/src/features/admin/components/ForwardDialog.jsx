@@ -23,15 +23,21 @@ export default function ForwardDialog({ open, complaint, departments = [], super
   const [saving, setSaving] = useState(false);
 
   const activeDepartments = departments.filter((d) => d.isActive || d.id === complaint.department?.id);
-  const eligibleSupervisors = supervisors.filter(
-    (s) => !departmentId || !s.departments?.length || s.departments.some((d) => String(d.id) === departmentId),
-  );
+  const covers = (supervisor, department) =>
+    !department || !supervisor.departments?.length || supervisor.departments.some((d) => String(d.id) === department);
+  const eligibleSupervisors = supervisors.filter((s) => covers(s, departmentId));
 
   const chooseDepartment = (value) => {
     setDepartmentId(value);
     setErrors({});
     const department = departments.find((d) => String(d.id) === value);
-    if (department?.defaultSupervisorId) setSupervisorId(String(department.defaultSupervisorId));
+    if (department?.defaultSupervisorId) {
+      setSupervisorId(String(department.defaultSupervisorId));
+      return;
+    }
+    // No default: keep the chosen supervisor only if they also cover this department.
+    const chosen = supervisors.find((s) => String(s.id) === supervisorId);
+    if (!chosen || !covers(chosen, value)) setSupervisorId('');
   };
 
   const submit = async (event) => {

@@ -12,7 +12,6 @@ import { getMaxComplaintImages, getSlaHours } from '../settings/settings.service
 import { getUserProfile } from '../users/users.service.js';
 import { zonedParts } from '../../utils/time.js';
 import { pool } from '../../config/db.js';
-import { checkLimitAfterSubmission } from '../complaint-limits/complaintLimits.service.js';
 import { routeNewComplaint } from './routing.js';
 import { loadComplaintDetail } from './complaintDetail.js';
 import { discardImages, inspectImages, storeImages } from './complaintImages.js';
@@ -33,13 +32,8 @@ const noRoom = () =>
 
 // ─── Form options ───────────────────────────────────────────────────────────
 
-export async function getComplaintFormOptions(studentId) {
-  // Tell the form up front if an admin has restricted this student (only emergencies are accepted).
-  const restriction = studentId
-    ? (await pool.query('SELECT complaint_restricted, complaint_restriction_reason FROM students WHERE user_id = $1', [studentId])).rows[0]
-    : null;
+export async function getComplaintFormOptions() {
   return {
-    restriction: { restricted: restriction?.complaint_restricted ?? false, reason: restriction?.complaint_restriction_reason ?? null },
     categories: await categoriesRepository.listActiveCatalogue(),
     stateClassifications: (await categoriesRepository.listActiveStateClassifications()).map((row) => ({
       id: row.id,
@@ -94,22 +88,16 @@ async function resolveStateClassification(category, stateClassificationId) {
   return classification;
 }
 
-/** Account status, and an admin-approved complaint restriction (emergencies always allowed). */
-async function assertStudentMayComplain(studentId, priority) {
+/** Only active student accounts may raise complaints. */
+async function assertStudentMayComplain(studentId) {
   const { rows } = await pool.query(
-    `SELECT s.account_status, s.complaint_restricted, s.complaint_restriction_reason, u.is_active
+    `SELECT s.account_status, u.is_active
        FROM students s JOIN users u ON u.id = s.user_id WHERE s.user_id = $1`,
     [studentId],
   );
   const student = rows[0];
   if (!student || !student.is_active || student.account_status !== 'active') {
     throw ApiError.forbidden('Your account is not active, so new complaints cannot be submitted. Please contact the hostel office.', 'ACCOUNT_DISABLED');
-  }
-  if (student.complaint_restricted && priority !== 'emergency') {
-    throw ApiError.forbidden(
-      'New complaints from your account are temporarily restricted by the hostel office. Emergencies can still be reported (choose Emergency priority), or contact the hostel office directly.',
-      'COMPLAINTS_RESTRICTED',
-    );
   }
 }
 
@@ -119,7 +107,7 @@ async function assertStudentMayComplain(studentId, priority) {
  * and removed again if the database transaction fails.
  */
 export async function createStudentComplaint(user, input, files = []) {
-  await assertStudentMayComplain(user.id, input.priority);
+  await assertStudentMayComplain(user.id);
   const images = inspectImages(files, await getMaxComplaintImages());
 
   const assignment = await roomsRepository.findCurrentAssignment(user.id);
@@ -201,8 +189,6 @@ export async function createStudentComplaint(user, input, files = []) {
         },
         context: { ...context, studentName: student.fullName },
       });
-      // Complaint-limit monitoring: never blocks; alerts management once per period when exceeded.
-      await checkLimitAfterSubmission(client, user.id, context);
       return created.id;
     });
 
@@ -249,16 +235,9 @@ export async function getStudentDashboard(studentId) {
   for (const row of statusRows) byStatus[row.status] = row.total;
   const sum = (statuses) => statuses.reduce((total, status) => total + byStatus[status], 0);
 
-  const restriction = await pool.query(
-    'SELECT complaint_restricted, complaint_restriction_reason, account_status FROM students WHERE user_id = $1',
-    [studentId],
-  );
+  const account = await pool.query('SELECT account_status FROM students WHERE user_id = $1', [studentId]);
   return {
-    account: {
-      status: restriction.rows[0]?.account_status ?? 'active',
-      complaintRestricted: restriction.rows[0]?.complaint_restricted ?? false,
-      restrictionReason: restriction.rows[0]?.complaint_restriction_reason ?? null,
-    },
+    account: { status: account.rows[0]?.account_status ?? 'active' },
     counts: {
       total: Object.values(byStatus).reduce((a, b) => a + b, 0),
       pending: sum(STATUS_GROUPS.pending),

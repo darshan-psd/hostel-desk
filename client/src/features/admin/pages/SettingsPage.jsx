@@ -18,7 +18,6 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle.js';
 import { useToast } from '@/hooks/useToast.js';
 import { getErrorMessage, getFieldErrors } from '@/utils/errors.js';
 import PolicySettings from '../components/PolicySettings.jsx';
-import { useLookups } from '../hooks/useLookups.js';
 import { formatDateTime, formatRelative } from '@/utils/format.js';
 
 const ORDER = ['emergency', 'high', 'medium', 'low'];
@@ -82,7 +81,6 @@ export default function SettingsPage() {
   const { user } = useAuth();
   const settings = useAsync((signal) => adminApi.settings.get({ signal }), []);
   const admins = useAsync((signal) => adminApi.listAdmins({ signal }), []);
-  const lookups = useLookups();
   const [savedAt, setSavedAt] = useState(0);
 
   if (settings.loading && !settings.data) return <PageLoader />;
@@ -94,7 +92,7 @@ export default function SettingsPage() {
       <div className="space-y-6">
         <SettingsForm key={savedAt} initial={settings.data} onSaved={() => setSavedAt(Date.now())} />
 
-        {settings.data.complaintLimits && <PolicySettings initial={settings.data} hostels={lookups.data?.hostels} />}
+        <PolicySettings initial={settings.data} />
 
         <Card className="overflow-hidden">
           <CardHeader

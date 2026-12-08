@@ -264,6 +264,15 @@ export function normaliseRoom(cell) {
   return result(cell, text, issues);
 }
 
+/** Sections: "A", "a" and "Section A" are the same. */
+export function normaliseSection(cell) {
+  const p = pre(cell);
+  if (p.done) return p.done;
+  const value = cellText(cell).trim().replace(/^(section|sec)\b[\s.:-]*/i, '').toUpperCase();
+  if (!/^[A-Z0-9-]{1,10}$/.test(value)) return result(cell, null, [issue('invalid_format', 'error', `"${cellText(cell)}" is not a section.`, 'Use up to 10 letters, digits or "-", e.g. A.')]);
+  return result(cell, value);
+}
+
 /** Floor numbers: 0–200, "Ground"/"G" = 0, "1st floor" = 1. */
 export function normaliseFloor(cell) {
   const p = pre(cell);
@@ -288,5 +297,6 @@ export const NORMALISERS = {
   location: normaliseLocation,
   department: normaliseLocation,
   room: normaliseRoom,
+  section: normaliseSection,
   floor: normaliseFloor,
 };

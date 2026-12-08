@@ -22,7 +22,7 @@ import { toOptions, useLookups } from '../hooks/useLookups.js';
 import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
 
 const PAGE_SIZE = DEFAULT_PAGE_SIZE;
-const KEYS = ['search', 'group', 'status', 'priority', 'categoryId', 'problemId', 'staffId', 'hostelId', 'blockId', 'roomId', 'from', 'to', 'overdue', 'unassigned', 'sort', 'departmentId', 'supervisorId', 'stateClassificationId', 'escalated', 'reopened', 'noSupervisor'];
+const KEYS = ['search', 'group', 'status', 'priority', 'categoryId', 'problemId', 'staffId', 'hostelId', 'blockId', 'floorId', 'roomId', 'workedById', 'from', 'to', 'overdue', 'unassigned', 'sort', 'departmentId', 'supervisorId', 'stateClassificationId', 'escalated', 'reopened', 'noSupervisor'];
 const FINISHED = ['resolved', 'verified', 'closed', 'rejected', 'cancelled'];
 
 const DESCRIPTIONS = {
@@ -31,6 +31,10 @@ const DESCRIPTIONS = {
   estate_manager: 'Complaints in the departments you oversee.',
   supervisor: 'Complaints routed to you for assignment and verification.',
 };
+
+/** Reports link here with several values at once; show them as one extra option instead of an empty box. */
+const withCurrent = (options, value, label) => (value && !options.some((option) => option.value === value) ? [{ value, label }, ...options] : options);
+const labels = (csv, meta) => csv.split(',').map((key) => meta[key]?.label ?? key).join(', ');
 
 const SORT_OPTIONS = [
   { value: 'priority', label: 'Most urgent first' },
@@ -103,7 +107,7 @@ const columns = [
     render: (row) => (
       <div className="min-w-0 text-sm">
         <p className="truncate text-slate-800">{row.department?.name ?? <span className="text-slate-400">—</span>}</p>
-        <p className="truncate text-xs text-slate-500">{row.supervisor?.fullName ?? 'No supervisor'}</p>
+        <p className="truncate text-xs text-slate-500">{row.supervisor ? `${row.supervisor.fullName}${row.supervisor.isActive === false ? ' (deactivated)' : ''}` : 'No supervisor'}</p>
       </div>
     ),
   },
@@ -135,7 +139,13 @@ export default function AdminComplaintsPage() {
   const hostels = lookups.data?.hostels ?? [];
   const problems = categories.find((category) => String(category.id) === filters.categoryId)?.problems ?? [];
   const blocks = hostels.find((hostel) => String(hostel.id) === filters.hostelId)?.blocks ?? [];
-  const statusValue = filters.group ? `group:${filters.group}` : filters.status && !filters.status.includes(',') ? `status:${filters.status}` : '';
+  const statusValue = filters.group ? `group:${filters.group}` : filters.status ? `status:${filters.status}` : '';
+  // Filters that only arrive through a link and have no control of their own.
+  const linkedFilters = [
+    ['roomId', 'Showing one room only.', 'Show all rooms'],
+    ['floorId', 'Showing one floor only.', 'Show all floors'],
+    ['workedById', 'Showing complaints one staff member was assigned to at any time.', 'Show all staff'],
+  ].filter(([key]) => filters[key]);
 
   const exportCsv = async () => {
     // Fetch every matching page (up to 5,000 rows) so the export isn't silently truncated.
@@ -200,9 +210,9 @@ export default function AdminComplaintsPage() {
               const [kind, key] = value.split(':');
               update({ group: kind === 'group' ? key : '', status: kind === 'status' ? key : '' });
             }}
-            options={STATUS_FILTER_OPTIONS}
+            options={withCurrent(STATUS_FILTER_OPTIONS, statusValue, labels(filters.status, COMPLAINT_STATUS))}
           />
-          <FilterSelect label="Priority" value={filters.priority} onChange={(priority) => update({ priority })} options={PRIORITY_SELECT} />
+          <FilterSelect label="Priority" value={filters.priority} onChange={(priority) => update({ priority })} options={withCurrent(PRIORITY_SELECT, filters.priority, labels(filters.priority, PRIORITY))} />
           <FilterSelect label="Category" value={filters.categoryId} onChange={(categoryId) => update({ categoryId, problemId: '' })} options={toOptions(categories)} />
           <FilterSelect label="Problem" value={filters.problemId} onChange={(problemId) => update({ problemId })} options={toOptions(problems, (p) => p.title)} disabled={!filters.categoryId} />
           <FilterSelect label="Staff" allLabel="All staff" value={filters.staffId} onChange={(staffId) => update({ staffId, unassigned: '' })} options={toOptions(lookups.data?.staff, (s) => s.fullName)} />
@@ -211,8 +221,8 @@ export default function AdminComplaintsPage() {
             <FilterSelect label="Supervisor" value={filters.supervisorId} onChange={(supervisorId) => update({ supervisorId, noSupervisor: '' })} options={toOptions(lookups.data?.supervisors, (s) => s.fullName)} />
           )}
           <FilterSelect label="Food section" value={filters.stateClassificationId} onChange={(stateClassificationId) => update({ stateClassificationId })} options={toOptions(lookups.data?.stateClassifications)} />
-          <FilterSelect label="Hostel" value={filters.hostelId} onChange={(hostelId) => update({ hostelId, blockId: '', roomId: '' })} options={toOptions(hostels)} />
-          <FilterSelect label="Block" value={filters.blockId} onChange={(blockId) => update({ blockId, roomId: '' })} options={toOptions(blocks)} disabled={!filters.hostelId} />
+          <FilterSelect label="Hostel" value={filters.hostelId} onChange={(hostelId) => update({ hostelId, blockId: '', floorId: '', roomId: '' })} options={toOptions(hostels)} />
+          <FilterSelect label="Block" value={filters.blockId} onChange={(blockId) => update({ blockId, floorId: '', roomId: '' })} options={toOptions(blocks)} disabled={!filters.hostelId} />
           <DateInput label="From" value={filters.from} onChange={(from) => update({ from })} />
           <DateInput label="To" value={filters.to} onChange={(to) => update({ to })} />
           <label className="flex h-10 items-center gap-2 text-sm text-slate-600">
@@ -231,16 +241,22 @@ export default function AdminComplaintsPage() {
             <input type="checkbox" className="size-4 rounded border-slate-300 accent-brand-600" checked={filters.reopened === 'true'} onChange={(event) => update({ reopened: event.target.checked ? 'true' : '' })} />
             Reopened
           </label>
+          {role !== 'supervisor' && (
+            <label className="flex h-10 items-center gap-2 text-sm text-slate-600">
+              <input type="checkbox" className="size-4 rounded border-slate-300 accent-brand-600" checked={filters.noSupervisor === 'true'} onChange={(event) => update({ noSupervisor: event.target.checked ? 'true' : '', supervisorId: '' })} />
+              No supervisor
+            </label>
+          )}
           <FilterSelect label="Sort" allLabel="Newest first" value={filters.sort} onChange={(sort) => update({ sort })} options={SORT_OPTIONS} />
         </FilterBar>
-        {filters.roomId && (
-          <p className="mt-3 text-sm text-slate-600">
-            Showing one room only.{' '}
-            <button type="button" className="font-semibold text-brand-700" onClick={() => update({ roomId: '' })}>
-              Show all rooms
+        {linkedFilters.map(([key, text, clearLabel]) => (
+          <p key={key} className="mt-3 text-sm text-slate-600">
+            {text}{' '}
+            <button type="button" className="font-semibold text-brand-700" onClick={() => update({ [key]: '' })}>
+              {clearLabel}
             </button>
           </p>
-        )}
+        ))}
       </Card>
 
       <Card className="overflow-hidden">

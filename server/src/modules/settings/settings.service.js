@@ -17,23 +17,9 @@ export const DEFAULTS = Object.freeze({
   'complaints.auto_close': { enabled: true, afterVerifiedDays: 2, afterResolvedDays: 7 },
   // Students can reopen a resolved/verified/closed complaint within this many days of the fix.
   'complaints.reopen_window_days': 30,
-  // Complaint-limit monitoring. Monitoring only: nothing is blocked automatically.
-  complaint_limits: {
-    monitoringEnabled: true,
-    period: 'monthly', // daily | weekly | monthly — the default period for the monitoring list
-    dailyLimit: null,
-    weeklyLimit: null,
-    monthlyLimit: 10,
-    includeClosed: true,
-    countReopened: false,
-    hostelRules: [], // [{ hostelId, monthlyLimit?, weeklyLimit?, dailyLimit? }]
-    blockRules: [], // [{ blockId, monthlyLimit?, weeklyLimit?, dailyLimit? }]
-    // Only an admin can restrict a student, and only after review; nothing is automatic.
-    enforcementEnabled: false,
-  },
   // Monthly report schedule (institution timezone).
   'reports.schedule': { enabled: true, dayOfMonth: 1, hour: 6, timezone: 'Asia/Kolkata', emailEnabled: true },
-  // Which complaint events also send email (in-app notifications are always created).
+  // Which events also send email (in-app notifications are always created).
   'notifications.email_events': {
     submitted: true,
     assigned: true,
@@ -42,6 +28,7 @@ export const DEFAULTS = Object.freeze({
     reopened: true,
     escalated: true,
     closed: true,
+    outpass: true,
   },
   // Student lifecycle. Auto-deactivation stays off unless an approved policy enables it.
   student_lifecycle: { graduationAlertDays: 30, autoDeactivateAfterGraduation: false, autoDeactivateGraceDays: 30 },
@@ -107,7 +94,6 @@ export async function getMaxComplaintImages() {
 }
 
 export const getAutoCloseSettings = () => getObjectSetting('complaints.auto_close');
-export const getComplaintLimitSettings = () => getObjectSetting('complaint_limits');
 export const getReportSchedule = () => getObjectSetting('reports.schedule');
 export const getAnalyticsSettings = () => getObjectSetting('reports.analytics');
 export const getStudentImportSettings = () => getObjectSetting('students.import');

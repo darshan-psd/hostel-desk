@@ -19,8 +19,8 @@ import { getStudentAnalytics } from './analytics.students.js';
  * /api/reports — Reports & Analytics. The parent router authenticates and
  * admits the console roles + maintenance staff; access is narrowed here:
  *
- *   analytics (dashboard, complaints, hostels, maintenance, feedback, options)  admin, warden, estate manager, supervisor (scoped)
- *   staff performance                                                         + maintenance staff (own data only)
+ *   analytics (dashboard, complaints, hostels, maintenance, feedback)           admin, warden, estate manager, supervisor (scoped)
+ *   staff performance, filter options                                         + maintenance staff (own data only)
  *   generate / history / download                                             console roles (non-admins: own reports only)
  *   send, retry, delete, schedules, delivery logs, email test, settings       admin only
  *
@@ -50,7 +50,7 @@ const q = (req) => req.validated.query;
 
 // ─── Analytics ──────────────────────────────────────────────────────────────
 
-router.get('/options', consoleOnly, async (req, res) => sendSuccess(res, await analytics.getFilterOptions(req.scope)));
+router.get('/options', async (req, res) => sendSuccess(res, await analytics.getFilterOptions(req.scope)));
 router.get('/options/rooms', consoleOnly, validate({ query: z.object({ floorId: z.coerce.number().int().positive() }) }), async (req, res) =>
   sendSuccess(res, await analytics.getRoomOptions(req.scope, q(req).floorId)));
 

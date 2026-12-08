@@ -3,7 +3,6 @@ import { diff, recordAdminAction } from '../audit/audit.service.js';
 import {
   clearSettingsCache,
   getAutoCloseSettings,
-  getComplaintLimitSettings,
   getEmailEvents,
   getMaxComplaintImages,
   getReopenWindowDays,
@@ -24,7 +23,6 @@ const FIELDS = {
   maxImages: { key: 'complaints.max_images', read: getMaxComplaintImages, description: 'Maximum number of photos per complaint.' },
   autoClose: { key: 'complaints.auto_close', read: getAutoCloseSettings, merge: true, description: 'When resolved / verified complaints are closed automatically.' },
   reopenWindowDays: { key: 'complaints.reopen_window_days', read: getReopenWindowDays, description: 'Days after resolution during which a student may reopen a complaint.' },
-  complaintLimits: { key: 'complaint_limits', read: getComplaintLimitSettings, merge: true, description: 'Complaint-limit monitoring thresholds and policy.' },
   reportSchedule: { key: 'reports.schedule', read: getReportSchedule, merge: true, description: 'Monthly report generation schedule.' },
   emailEvents: { key: 'notifications.email_events', read: getEmailEvents, merge: true, description: 'Complaint events that also send email.' },
   studentLifecycle: { key: 'student_lifecycle', read: getStudentLifecycleSettings, merge: true, description: 'Graduation alerts and (optional) automatic deactivation policy.' },

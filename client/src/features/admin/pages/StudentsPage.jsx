@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowDown, ArrowUp, ArrowUpDown, BedDouble, Building2, Columns3, Download, Eye, FileSpreadsheet, GraduationCap, History, Library, MoreHorizontal,
-  Pencil, Plus, Power, QrCode, ShieldAlert, UserCheck, UserMinus, UserRoundX, Users,
+  Pencil, Plus, Power, QrCode, UserCheck, UserMinus, UserRoundX, Users,
 } from 'lucide-react';
 import { adminApi } from '@/api/admin.api.js';
 import Avatar from '@/components/ui/Avatar.jsx';
@@ -37,7 +37,7 @@ import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
 const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const FILTER_KEYS = [
   'search', 'registration', 'hostelId', 'blockId', 'floorId', 'roomId', 'roomStatus', 'department', 'academicYear', 'batch',
-  'accountStatus', 'academicStatus', 'source', 'lifecycle', 'restricted', 'sort', 'order',
+  'accountStatus', 'academicStatus', 'source', 'lifecycle', 'sort', 'order',
 ];
 const OPTIONAL_COLUMNS = [
   { key: 'contact', label: 'Contact' },
@@ -161,7 +161,6 @@ export default function StudentsPage() {
           <div className="flex flex-wrap gap-1">
             <Badge tone={STUDENT_ACCOUNT_STATUS[row.accountStatus]?.tone ?? 'gray'}>{STUDENT_ACCOUNT_STATUS[row.accountStatus]?.label ?? row.accountStatus}</Badge>
             {row.academicStatus && row.academicStatus !== 'active' && <Badge tone={ACADEMIC_STATUS[row.academicStatus]?.tone ?? 'gray'}>{ACADEMIC_STATUS[row.academicStatus]?.label}</Badge>}
-            {row.complaintRestricted && <Badge tone="red">Restricted</Badge>}
           </div>
         ),
       },
@@ -180,9 +179,8 @@ export default function StudentsPage() {
               {isAdmin && <DropdownItem icon={Pencil} onClick={() => setDialog({ type: 'edit', row })}>Edit</DropdownItem>}
               {row.kind === 'account' && (
                 <>
-                  <DropdownItem icon={BedDouble} to={`${base}/students/${row.id}`}>{row.room ? 'Change room' : 'Assign room'}</DropdownItem>
+                  {isAdmin && <DropdownItem icon={BedDouble} to={`${base}/students/${row.id}`}>{row.room ? 'Change room' : 'Assign room'}</DropdownItem>}
                   <DropdownItem icon={History} to={`${base}/complaints?search=${encodeURIComponent(row.registerNumber)}`}>View complaints</DropdownItem>
-                  <DropdownItem icon={ShieldAlert} to={`${base}/complaint-limits?search=${encodeURIComponent(row.registerNumber)}`}>Complaint restrictions</DropdownItem>
                 </>
               )}
               {isAdmin && row.kind === 'roster' && (
@@ -237,7 +235,6 @@ export default function StudentsPage() {
         {card({ label: 'With room', value: s?.with_room, icon: Building2, tone: 'blue', to: link({ roomStatus: 'assigned' }) })}
         {card({ label: 'Without room', value: s?.without_room, icon: BedDouble, tone: 'orange', to: link({ roomStatus: 'unassigned' }) })}
         {card({ label: 'Excel-imported', value: s?.excel, icon: FileSpreadsheet, tone: 'teal', to: link({ source: 'excel' }) })}
-        {card({ label: 'Restricted', value: s?.restricted, icon: ShieldAlert, tone: 'red', to: link({ restricted: 'true' }) })}
       </div>
 
       <FilterBar className="mb-4" onClear={clear} activeCount={filterCount}>
@@ -264,7 +261,6 @@ export default function StudentsPage() {
         <FilterSelect label="Academic" allLabel="Any academic status" value={filters.academicStatus} onChange={(academicStatus) => update({ academicStatus })} options={statusOptions(ACADEMIC_STATUS)} />
         <FilterSelect label="Source" allLabel="Any source" value={filters.source} onChange={(source) => update({ source })} options={statusOptions(STUDENT_SOURCE)} />
         <FilterSelect label="Lifecycle" allLabel="All students" value={filters.lifecycle} onChange={(lifecycle) => update({ lifecycle })} options={[{ value: 'graduating', label: 'Graduation due / passed' }]} />
-        <FilterSelect label="Complaints" allLabel="Restricted or not" value={filters.restricted} onChange={(restricted) => update({ restricted })} options={[{ value: 'true', label: 'Complaint-restricted' }]} />
       </FilterBar>
 
       <div className="mb-2 flex items-center justify-between gap-2 text-sm text-slate-500">

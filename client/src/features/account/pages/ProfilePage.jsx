@@ -23,7 +23,7 @@ import Badge from '@/components/ui/Badge.jsx';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card.jsx';
 import DescriptionList from '@/components/ui/DescriptionList.jsx';
 import PageHeader from '@/components/ui/PageHeader.jsx';
-import { ROLE_META, STAFF_AVAILABILITY } from '@/constants/roles.js';
+import { ACADEMIC_ROLES, ROLE_META, STAFF_AVAILABILITY } from '@/constants/roles.js';
 import { useAuth } from '@/hooks/useAuth.js';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle.js';
 import { formatAcademicYear, formatDate, formatDateTime } from '@/utils/format.js';
@@ -43,6 +43,7 @@ function roleDetails(user) {
         { label: 'Register number', value: student.registerNumber, icon: IdCard },
         { label: 'Department', value: student.department, icon: GraduationCap },
         { label: 'Academic year', value: formatAcademicYear(student.academicYear), icon: CalendarDays },
+        { label: 'Section', value: student.section, icon: Layers },
         { label: 'Hostel', value: room ? room.hostel.name : 'Not assigned', icon: Building2 },
         { label: 'Block', value: room?.block.name, icon: Layers },
         { label: 'Room', value: room ? `${room.roomNumber} · ${room.floor.label ?? `Floor ${room.floor.number}`}` : null, icon: DoorOpen },
@@ -67,6 +68,17 @@ function roleDetails(user) {
         },
         { label: 'Assigned hostel', value: staff.hostel?.name ?? 'All hostels', icon: Building2 },
         { label: 'Assigned block', value: staff.block?.name ?? 'All blocks', icon: MapPin },
+      ],
+    };
+  }
+  if (ACADEMIC_ROLES.includes(user.role)) {
+    return {
+      title: 'Faculty details',
+      description: 'The students you approve outpasses for are set by the administrator.',
+      icon: BadgeCheck,
+      items: [
+        { label: 'Employee ID', value: user.management?.employeeCode, icon: Hash },
+        { label: 'Designation', value: user.management?.designation, icon: Briefcase },
       ],
     };
   }

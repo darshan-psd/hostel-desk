@@ -1,7 +1,7 @@
 import { CONSOLE_ROLES } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { assertComplaintInScope, loadScope } from '../access/scope.js';
-import { getReopenWindowDays } from '../settings/settings.service.js';
+import { getMaxComplaintImages, getReopenWindowDays } from '../settings/settings.service.js';
 import * as complaintsRepository from './complaints.repository.js';
 import { toComplaintDetail } from './complaints.mapper.js';
 import { availableActions } from './workflow.js';
@@ -68,7 +68,7 @@ export async function loadComplaintDetail(complaintId, viewer) {
     viewer.role === 'student' ? studentMayReopen(row) : true,
   ]);
 
-  return toComplaintDetail({
+  const detail = toComplaintDetail({
     row,
     images,
     history,
@@ -79,4 +79,9 @@ export async function loadComplaintDetail(complaintId, viewer) {
     actions: availableActions(viewer, row, { openAssignment, reopenAllowed }),
     viewerRole: viewer.role,
   });
+  if (viewer.role === 'staff') {
+    const used = await complaintsRepository.countCompletionImagesThisRound(complaintId);
+    detail.completionPhotosRemaining = Math.max(0, (await getMaxComplaintImages()) - used);
+  }
+  return detail;
 }

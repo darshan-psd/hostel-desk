@@ -1,8 +1,6 @@
 import BarList from '@/components/charts/BarList.jsx';
 import TrendChart from '@/components/charts/TrendChart.jsx';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card.jsx';
-import { LIMIT_STATUS } from '@/constants/complaints.js';
-import Badge from '@/components/ui/Badge.jsx';
 import Pagination from '@/components/ui/Pagination.jsx';
 import { usePagedRows } from '@/hooks/usePagedRows.js';
 
@@ -20,7 +18,6 @@ const TILES = [
   { key: 'avgResolutionHours', label: 'Avg resolution (h)', lowerIsBetter: true },
   { key: 'avgRating', label: 'Avg rating', suffix: ' / 5' },
   { key: 'escalated', label: 'Escalated' },
-  { key: 'studentsOverLimit', label: 'Students at/over limit' },
 ];
 const LOWER_IS_BETTER = new Set(['reopenEvents', 'openAtEnd', 'overdueAtEnd', 'avgResolutionHours']);
 
@@ -197,22 +194,6 @@ export default function ReportView({ report }) {
               { key: 'closed', header: 'Closed' },
             ]}
             rows={report.supervisors}
-          />
-        </CardBody>
-      </Card>
-      <Card>
-        <CardHeader title="Students at or over the complaint limit" description="For follow-up only; no student is blocked automatically." />
-        <CardBody>
-          <Table
-            columns={[
-              { key: 'name', header: 'Student' },
-              { key: 'registerNumber', header: 'Register no.' },
-              { key: 'hostel', header: 'Hostel' },
-              { key: 'count', header: 'Complaints', render: (row) => `${row.count} / ${row.limit ?? '—'}` },
-              { key: 'status', header: 'Status', render: (row) => <Badge tone={LIMIT_STATUS[row.status]?.tone}>{LIMIT_STATUS[row.status]?.label ?? row.status}</Badge> },
-            ]}
-            rows={report.complaintLimits?.students}
-            empty="No students at or over the limit."
           />
         </CardBody>
       </Card>

@@ -49,7 +49,6 @@ export default function StudentDetailPage() {
             <span className="font-mono">{current.registerNumber}</span>
             {current.verifiedAt && <Badge tone="green">Verified ({current.verificationMethod === 'registry_otp' ? 'roster + email code' : 'by admin'})</Badge>}
             {!current.isActive && <Badge>Inactive</Badge>}
-            {current.complaintRestricted && <Badge tone="red">Complaints restricted</Badge>}
             {STUDENT_SOURCE[current.source] && current.source !== 'qr' && <Badge tone={STUDENT_SOURCE[current.source].tone}>Added via {STUDENT_SOURCE[current.source].label}</Badge>}
           </p>
         </div>
@@ -150,6 +149,7 @@ export default function StudentDetailPage() {
                   { label: 'Department', value: current.department },
                   { label: 'Course', value: current.course },
                   { label: 'Academic year', value: formatAcademicYear(current.academicYear) },
+                  { label: 'Section', value: current.section },
                   { label: 'Batch', value: current.batch },
                   { label: 'Admission date', value: current.admissionDate ? formatDate(current.admissionDate) : null },
                   { label: 'Expected graduation', value: current.expectedGraduationDate ? formatDate(current.expectedGraduationDate) : null },

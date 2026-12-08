@@ -3,14 +3,19 @@ export const ROLES = Object.freeze({
   WARDEN: 'warden',
   ESTATE_MANAGER: 'estate_manager',
   SUPERVISOR: 'supervisor',
+  MENTOR: 'mentor',
+  HOD: 'hod',
+  DEAN: 'dean',
   STAFF: 'staff',
   STUDENT: 'student',
 });
 
 /** Roles that use the management console (complaints, students, dashboards). */
 export const CONSOLE_ROLES = Object.freeze([ROLES.ADMIN, ROLES.WARDEN, ROLES.ESTATE_MANAGER, ROLES.SUPERVISOR]);
+/** Outpass approvers, in approval order. They have no access to the complaint console. */
+export const ACADEMIC_ROLES = Object.freeze([ROLES.MENTOR, ROLES.HOD, ROLES.DEAN]);
 /** Accounts managed on the Management Users page. */
-export const MANAGED_ROLES = CONSOLE_ROLES;
+export const MANAGED_ROLES = Object.freeze([...CONSOLE_ROLES, ...ACADEMIC_ROLES]);
 export const isConsoleRole = (role) => CONSOLE_ROLES.includes(role);
 
 export const ROLE_META = Object.freeze({
@@ -18,6 +23,9 @@ export const ROLE_META = Object.freeze({
   warden: { label: 'Hostel Warden', short: 'Warden', portal: 'Warden Portal', home: '/warden' },
   estate_manager: { label: 'Estate Manager', short: 'Estate Manager', portal: 'Estate Portal', home: '/estate' },
   supervisor: { label: 'Supervisor', short: 'Supervisor', portal: 'Supervisor Portal', home: '/supervisor' },
+  mentor: { label: 'Mentor', short: 'Mentor', portal: 'Mentor Portal', home: '/mentor' },
+  hod: { label: 'Head of Department', short: 'HOD', portal: 'HOD Portal', home: '/hod' },
+  dean: { label: 'Dean', short: 'Dean', portal: 'Dean Portal', home: '/dean' },
   staff: { label: 'Maintenance Staff', short: 'Staff', portal: 'Maintenance Portal', home: '/staff' },
   student: { label: 'Student', short: 'Student', portal: 'Student Portal', home: '/student' },
 });

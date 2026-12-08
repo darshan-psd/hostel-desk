@@ -246,55 +246,6 @@ describe('Reopening keeps the same complaint and token', () => {
   });
 });
 
-describe('Complaint limit monitoring', () => {
-  it('alerts admins and the warden when a student exceeds the limit, without blocking', async () => {
-    await api.put('admin', '/api/admin/settings', { complaintLimits: { monthlyLimit: 3 } });
-    clearSettingsCache();
-    const { category, problem } = pick('Plumbing', 'Tap not working');
-    const res = await submit('student', { categoryId: category.id, problemId: problem.id, priority: 'low' });
-    assert.equal(res.status, 201, 'never blocked automatically');
-    assert.ok((await notificationTypes('admin')).includes('student.complaint_limit_exceeded'));
-    assert.ok((await notificationTypes('wardenNgh')).includes('student.complaint_limit_exceeded'));
-    assert.ok(!(await notificationTypes('wardenAbh')).includes('student.complaint_limit_exceeded'));
-
-    const list = await api.get('admin', '/api/admin/complaint-limits?period=monthly');
-    const row = list.body.data.items.find((item) => item.student.registerNumber === '22CSE1001');
-    assert.equal(row.status, 'exceeded');
-    assert.equal(row.limit, 3);
-    assert.equal(list.body.data.summary.exceeded, 1);
-    assert.equal((await api.get('wardenAbh', '/api/manage/complaint-limits')).body.data.items.length, 0, 'scoped to hostel');
-    const csv = await api.get('admin', '/api/admin/complaint-limits?format=csv');
-    assert.match(csv.headers['content-type'], /text\/csv/);
-    assert.match(csv.text, /Priya Sharma/);
-  });
-
-  it('restriction needs an enabled policy, a reason and an admin; emergencies stay allowed', async () => {
-    const id = await studentId('22CSE1001');
-    const off = await api.post('admin', `/api/admin/complaint-limits/students/${id}/restrict`, { reason: 'Repeated duplicate complaints' });
-    assert.equal(off.status, 409);
-    assert.equal(off.body.error.code, 'ENFORCEMENT_DISABLED');
-    assert.equal((await api.post('wardenNgh', `/api/admin/complaint-limits/students/${id}/restrict`, { reason: 'x'.repeat(10) })).status, 403);
-
-    await api.put('admin', '/api/admin/settings', { complaintLimits: { enforcementEnabled: true } });
-    clearSettingsCache();
-    const on = await api.post('admin', `/api/admin/complaint-limits/students/${id}/restrict`, { reason: 'Repeated duplicate complaints' });
-    assert.equal(on.status, 200);
-    const options = await api.get('student', '/api/student/complaint-options');
-    assert.deepEqual(options.body.data.restriction, { restricted: true, reason: 'Repeated duplicate complaints' }, 'the form is told before submitting');
-
-    const { category, problem } = pick('Plumbing', 'Water leakage');
-    const blocked = await submit('student', { categoryId: category.id, problemId: problem.id, priority: 'low' });
-    assert.equal(blocked.body.error.code, 'COMPLAINTS_RESTRICTED');
-    const emergency = await submit('student', { categoryId: category.id, problemId: problem.id, priority: 'emergency' });
-    assert.equal(emergency.status, 201);
-
-    await api.post('admin', `/api/admin/complaint-limits/students/${id}/unrestrict`, { reason: 'Reviewed with the student' });
-    assert.equal((await api.get('student', '/api/student/complaint-options')).body.data.restriction.restricted, false);
-    const { rows } = await pool.query("SELECT action FROM admin_audit_logs WHERE action LIKE 'student.complaints_%' ORDER BY id");
-    assert.deepEqual(rows.map((r) => r.action), ['student.complaints_restricted', 'student.complaints_unrestricted']);
-  });
-});
-
 describe('Student account lifecycle', () => {
   it('deactivation revokes sessions immediately but keeps the records', async () => {
     const student = await loginAs(app, '21ITE1007');

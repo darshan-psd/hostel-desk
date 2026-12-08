@@ -18,6 +18,19 @@ export function zonedParts(date = new Date(), timeZone = env.APP_TIMEZONE) {
   return { year: parts.year, month: parts.month, day: parts.day, hour: parts.hour };
 }
 
+// ─── SQL fragments: calendar dates in the institution timezone ──────────────
+// A bare `::date` or date_trunc() on a timestamptz uses the database session's
+// timezone, which is UTC on most servers. Always go through these instead.
+
+const TZ_SQL = `'${env.APP_TIMEZONE.replaceAll("'", "''")}'`;
+
+/** The instant a YYYY-MM-DD placeholder starts (`created_at >= …`). */
+export const dayStartSql = (placeholder) => `((${placeholder}::date)::timestamp AT TIME ZONE ${TZ_SQL})`;
+/** The instant the day after a YYYY-MM-DD placeholder starts (`created_at < …`). */
+export const dayEndSql = (placeholder) => `((${placeholder}::date + 1)::timestamp AT TIME ZONE ${TZ_SQL})`;
+/** Local wall-clock timestamp of a timestamptz expression, for date_trunc() and ::date. */
+export const localSql = (expression) => `(${expression} AT TIME ZONE ${TZ_SQL})`;
+
 const pad = (value) => String(value).padStart(2, '0');
 const isoDate = (year, month, day) => `${year}-${pad(month)}-${pad(day)}`;
 const lastDayOf = (year, month) => new Date(Date.UTC(year, month, 0)).getUTCDate();

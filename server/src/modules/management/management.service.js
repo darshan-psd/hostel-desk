@@ -1,5 +1,5 @@
 import { pool, withTransaction } from '../../config/db.js';
-import { ROLES, ROLE_LABELS } from '../../constants/roles.js';
+import { ACADEMIC_ROLES, ROLES, ROLE_LABELS } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { rethrowUnique } from '../../utils/dbErrors.js';
 import { hashPassword } from '../../utils/password.js';
@@ -11,7 +11,8 @@ import * as usersRepository from '../users/users.repository.js';
 
 /**
  * Admin-managed accounts for the management roles: Admin (Hostel Coordinator),
- * Warden, Estate Manager and Supervisor. Staff and students keep their own
+ * Warden, Estate Manager and Supervisor, and for the outpass approvers (Mentor,
+ * HOD, Dean; what they cover is set under Faculty Assignments). Staff and students keep their own
  * dedicated screens. There is no self-registration for any of these roles.
  *
  * Scope:
@@ -19,7 +20,7 @@ import * as usersRepository from '../users/users.repository.js';
  *   - Estate Manager: optional departments / hostels (none = all).
  *   - Supervisor: departments they supervise (optional; none = any department).
  */
-export const MANAGED_ROLES = [ROLES.ADMIN, ROLES.WARDEN, ROLES.ESTATE_MANAGER, ROLES.SUPERVISOR];
+export const MANAGED_ROLES = [ROLES.ADMIN, ROLES.WARDEN, ROLES.ESTATE_MANAGER, ROLES.SUPERVISOR, ...ACADEMIC_ROLES];
 
 const UNIQUE = {
   users_email_key: ['email', 'Another account already uses this email address'],
@@ -127,7 +128,7 @@ async function validateScopes(role, { hostelScopes = [], departmentIds = [] }, d
 }
 
 async function replaceScopes(db, userId, role, { hostelScopes = [], departmentIds = [] }) {
-  if (role === ROLES.ADMIN) return;
+  if (role === ROLES.ADMIN || ACADEMIC_ROLES.includes(role)) return;
   await db.query('DELETE FROM management_hostel_scopes WHERE user_id = $1', [userId]);
   await db.query('DELETE FROM management_department_scopes WHERE user_id = $1', [userId]);
   const seen = new Set();

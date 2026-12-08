@@ -325,7 +325,7 @@ export async function deleteBlock(actor, id) {
   await withTransaction(async (db) => {
     const block = await requireBlock(id, db);
     if ((await hostelsRepository.countActiveRooms('block_id', id, db)) > 0) {
-      throw ApiError.conflict('This block still has rooms. Remove or deactivate its rooms first.', 'BLOCK_NOT_EMPTY');
+      throw ApiError.conflict("This block has rooms, so it can't be deleted. Deactivate the block instead.", 'BLOCK_NOT_EMPTY');
     }
     await db.query('UPDATE floors SET deleted_at = now() WHERE block_id = $1 AND deleted_at IS NULL', [id]);
     await db.query('UPDATE blocks SET deleted_at = now() WHERE id = $1', [id]);
@@ -395,7 +395,7 @@ export async function deleteFloor(actor, id) {
   await withTransaction(async (db) => {
     const floor = await requireFloor(id, db);
     if ((await hostelsRepository.countActiveRooms('floor_id', id, db)) > 0) {
-      throw ApiError.conflict('This floor still has rooms. Remove or move its rooms first.', 'FLOOR_NOT_EMPTY');
+      throw ApiError.conflict("This floor has rooms, so it can't be deleted.", 'FLOOR_NOT_EMPTY');
     }
     await db.query('UPDATE floors SET deleted_at = now() WHERE id = $1', [id]);
     await recordAdminAction(db, actor, {

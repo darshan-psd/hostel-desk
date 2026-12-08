@@ -84,6 +84,7 @@ export default function RosterStudentPage() {
               { label: 'Department', value: s.department },
               { label: 'Course', value: s.course },
               { label: 'Academic year', value: formatAcademicYear(s.academicYear) },
+              { label: 'Section', value: s.section },
               { label: 'Batch', value: s.batch },
               { label: 'Email', value: s.email },
               { label: 'Mobile', value: s.mobile },

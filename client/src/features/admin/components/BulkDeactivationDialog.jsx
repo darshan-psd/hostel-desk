@@ -98,7 +98,7 @@ export default function BulkDeactivationDialog({ open, hostels = [], onClose, on
       onClose={busy ? () => {} : onClose}
       size="xl"
       title="Bulk deactivation"
-      description="Deactivate graduated or departed students together. Their complaint history is kept; they can no longer sign in or raise complaints."
+      description="Deactivate graduated or departed students together. Their complaint history is kept and their beds are freed; they can no longer sign in or raise complaints."
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>

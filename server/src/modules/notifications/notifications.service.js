@@ -31,6 +31,14 @@ export const EMAIL_EVENT_BY_TYPE = Object.freeze({
   'complaint.reopened': 'reopened',
   'complaint.escalated': 'escalated',
   'complaint.closed': 'closed',
+  'outpass.awaiting_approval': 'outpass',
+  'outpass.progress': 'outpass',
+  'outpass.approved': 'outpass',
+  'outpass.rejected': 'outpass',
+  'outpass.warden_informed': 'outpass',
+  'outpass.cancelled': 'outpass',
+  'outpass.revoked': 'outpass',
+  'outpass.missing_assignment': 'outpass',
 });
 export const EMAIL_NOTIFICATION_TYPES = new Set(Object.keys(EMAIL_EVENT_BY_TYPE));
 
@@ -57,7 +65,9 @@ async function emailEnabledTypes() {
 /**
  * @param {import('pg').PoolClient} db
  * @param {Array<{ userId: number, role: string }>} recipients
- * @param {{ type: string, title: string, message: string, complaintId?: number, link?: string, data?: object, dedupeKey?: string }} payload
+ * @param {{ type: string, title: string, message: string, complaintId?: number, link?: string|null, data?: object, dedupeKey?: string }} payload
+ *   Complaint notifications open the complaint in the recipient's own portal. Pass `link: null`
+ *   when the recipient can no longer open it.
  */
 async function send(db, recipients, payload) {
   const seen = new Set();
@@ -65,11 +75,8 @@ async function send(db, recipients, payload) {
   for (const { userId, role } of recipients) {
     if (!userId || seen.has(userId)) continue;
     seen.add(userId);
-    rows.push({
-      ...payload,
-      userId,
-      link: payload.complaintId ? complaintLink(role, payload.complaintId) : payload.link,
-    });
+    const link = payload.complaintId && payload.link === undefined ? complaintLink(role, payload.complaintId) : payload.link;
+    rows.push({ ...payload, userId, link });
   }
   if (!rows.length) return [];
   const inserted = await notificationsRepository.insertNotifications(rows, db);
@@ -256,6 +263,7 @@ export async function complaintEvent(db, event, ctx) {
       if (event === 'reassigned' && ctx.previousStaffId && ctx.previousStaffId !== ctx.staffId) {
         await send(db, staffMember(ctx.previousStaffId), {
           ...base,
+          link: ctx.previousStaffKeepsAccess ? undefined : null,
           type: 'complaint.reassigned_away',
           title: `${t} reassigned`,
           message: `${what} has been reassigned to another staff member and no longer needs your action.`,
@@ -350,6 +358,7 @@ export async function complaintEvent(db, event, ctx) {
       });
       await send(db, staffMember(ctx.staffId), {
         ...base,
+        link: ctx.staffKeepsAccess ? undefined : null,
         type: 'complaint.cancelled',
         title: `${t} cancelled`,
         message: withNote(`${what} was cancelled and no longer needs your action.`),
@@ -434,7 +443,7 @@ export async function complaintEvent(db, event, ctx) {
   }
 }
 
-/** Generic notification to explicit recipients (student lifecycle, limits, reports). */
+/** Generic notification to explicit recipients (student lifecycle, reports). */
 export async function notifyUsers(db, recipients, payload) {
   return send(db, recipients, payload);
 }
@@ -445,13 +454,16 @@ export async function notifyAdmins(db, payload, { excludeUserId } = {}) {
 
 // ─── Reading notifications (any signed-in user, own only) ───────────────────
 
+// Notifications from the removed complaint-limit page stay readable, but no longer link to it.
+const openableLink = (link) => (link?.endsWith('/complaint-limits') ? null : link);
+
 const toDto = (row) => ({
   id: row.id,
   type: row.type,
   title: row.title,
   message: row.message,
   complaintId: row.complaint_id,
-  link: row.link,
+  link: openableLink(row.link),
   isRead: Boolean(row.read_at),
   readAt: row.read_at,
   createdAt: row.created_at,

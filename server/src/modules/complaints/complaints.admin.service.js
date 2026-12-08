@@ -3,6 +3,7 @@ import { ROLES } from '../../constants/roles.js';
 import { pageMeta, pagination } from '../../utils/request.js';
 import { scopeHostelIds } from '../access/scope.js';
 import { listSupervisors } from '../management/management.service.js';
+import { getStaffSpecializations } from '../settings/settings.service.js';
 import { loadComplaintDetail } from './complaintDetail.js';
 import { listComplaints } from './complaints.query.js';
 import { toListItem } from './complaints.mapper.js';
@@ -30,9 +31,9 @@ export function getAdminComplaint(actor, complaintId) {
 /** Options for complaint filters and the forward / assign dialogs, limited to the caller's scope. */
 export async function getComplaintLookups(scope = { all: true }) {
   const hostelIds = scopeHostelIds(scope);
-  // Supervisors may only assign staff from the departments they supervise.
+  // Supervisors may assign staff from the departments they supervise, and general staff who belong to none.
   const staffDepartments = scope.role === ROLES.SUPERVISOR ? scope.departmentIds : null;
-  const [categories, problems, hostels, blocks, staff, departments, states, supervisors] = await Promise.all([
+  const [categories, problems, hostels, blocks, staff, departments, states, supervisors, staffSpecializations] = await Promise.all([
     pool.query(
       `SELECT c.id, c.name, c.icon, c.is_active, c.department_id, c.requires_state_classification
          FROM complaint_categories c WHERE c.deleted_at IS NULL ORDER BY c.display_order, c.id`,
@@ -58,13 +59,14 @@ export async function getComplaintLookups(scope = { all: true }) {
          LEFT JOIN hostels h ON h.id = ms.hostel_id
          LEFT JOIN departments d ON d.id = ms.department_id
         WHERE u.is_active AND u.deleted_at IS NULL
-          AND ($1::int[] IS NULL OR ms.department_id = ANY($1::int[]))
+          AND ($1::int[] IS NULL OR ms.department_id IS NULL OR ms.department_id = ANY($1::int[]))
         ORDER BY u.full_name`,
       [staffDepartments],
     ),
     pool.query(`SELECT id, name, code, kind, is_maintenance, is_active, default_supervisor_id FROM departments WHERE deleted_at IS NULL ORDER BY name`),
     pool.query(`SELECT id, code, name, is_active FROM state_classifications WHERE deleted_at IS NULL ORDER BY display_order, name`),
     listSupervisors(),
+    getStaffSpecializations(),
   ]);
 
   return {
@@ -110,5 +112,6 @@ export async function getComplaintLookups(scope = { all: true }) {
     })),
     stateClassifications: states.rows.map((row) => ({ id: row.id, code: row.code, name: row.name, isActive: row.is_active })),
     supervisors,
+    staffSpecializations,
   };
 }

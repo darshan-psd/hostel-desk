@@ -16,6 +16,12 @@ const nullableId = z
   .optional()
   .transform((value) => (value ? value : null));
 
+/** Absent → keep the current department (or use the category's); empty / null → no department. */
+const departmentRef = z
+  .union([z.coerce.number().int().positive(), z.literal(''), z.null()])
+  .optional()
+  .transform((value) => (value === undefined ? undefined : value || null));
+
 const staffFields = {
   fullName: requiredText('the full name', 2, 120),
   staffCode: z
@@ -26,7 +32,9 @@ const staffFields = {
   email: emailSchema,
   mobile: mobileSchema,
   categoryId: nullableId,
+  departmentId: departmentRef,
   department: optionalText(80),
+  specialization: z.string().trim().max(60, 'Keep this under 60 characters').nullish(),
   hostelId: nullableId,
   blockId: nullableId,
   availability: z.enum(AVAILABILITY).default('available'),
@@ -51,6 +59,7 @@ export const listStaffSchema = z.object({
   ...paginationSchema,
   search: z.string().trim().max(100).optional(),
   categoryId: optionalId,
+  departmentId: optionalId,
   hostelId: optionalId,
   status: z.enum(['active', 'inactive']).optional(),
   availability: z.enum(AVAILABILITY).optional(),

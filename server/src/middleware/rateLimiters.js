@@ -86,3 +86,11 @@ export const studentImportLimiter = limiter({
   code: 'RATE_LIMITED',
   message: 'Too many import or export requests. Please wait a few minutes and try again.',
 });
+
+/** Outpass drafts and submissions (uploads, notifications). */
+export const outpassSubmitLimiter = limiter({
+  windowMinutes: 60,
+  limit: 40,
+  code: 'RATE_LIMITED',
+  message: "You've saved a lot of applications in a short time. Please wait a while and try again.",
+});

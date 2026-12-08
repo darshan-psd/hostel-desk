@@ -3,7 +3,7 @@ import { env } from '../../config/env.js';
 import { COMPLAINT_STATUSES, DONE_STATUSES, OPEN_STATUSES, PRIORITIES } from '../../constants/complaints.js';
 import { ROLES, ROLE_LABELS } from '../../constants/roles.js';
 import { complaintScopeSql } from '../access/scope.js';
-import { listMonitoring } from '../complaint-limits/complaintLimits.service.js';
+import { todayIso } from '../../utils/time.js';
 
 /**
  * Role dashboards for the management console. Every number is computed over
@@ -54,7 +54,7 @@ export async function getManageDashboard(user, scope) {
               count(*) FILTER (WHERE reopen_count > 0) AS reopened,
               count(*) FILTER (WHERE is_open AND priority = 'emergency') AS emergency,
               count(*) FILTER (WHERE is_open AND priority = 'high') AS high_priority,
-              count(*) FILTER (WHERE is_open AND supervisor_id IS NULL AND department_id IS NOT NULL) AS no_supervisor,
+              count(*) FILTER (WHERE is_open AND NOT EXISTS (SELECT 1 FROM users su WHERE su.id = supervisor_id AND su.is_active)) AS no_supervisor,
               count(*) FILTER (WHERE (created_at AT TIME ZONE $1)::date = (now() AT TIME ZONE $1)::date) AS today,
               round(avg(extract(epoch FROM (resolved_at - created_at)) / 3600) FILTER (WHERE resolved_at IS NOT NULL)::numeric, 1)::float AS avg_resolution_hours
          FROM scoped`,
@@ -126,6 +126,7 @@ export async function getManageDashboard(user, scope) {
     role: user.role,
     roleLabel: ROLE_LABELS[user.role],
     scope: await describeScope(user, scope),
+    today: todayIso(),
     cards: {
       total: c.total,
       open: c.open,
@@ -159,10 +160,6 @@ export async function getManageDashboard(user, scope) {
 
   if (user.role === ROLES.SUPERVISOR || user.role === ROLES.ESTATE_MANAGER || user.role === ROLES.ADMIN) {
     result.teamWorkload = await teamWorkload(scope);
-  }
-  if (user.role === ROLES.WARDEN || user.role === ROLES.ADMIN) {
-    const limits = await listMonitoring(scope, { pageSize: 5 });
-    result.complaintLimits = { period: limits.period, summary: limits.summary, top: limits.items.filter((i) => i.status !== 'normal').slice(0, 5) };
   }
   if (user.role === ROLES.ADMIN) {
     const { rows } = await pool.query(

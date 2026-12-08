@@ -50,7 +50,7 @@ export function toListItem(row) {
     staff: row.staff_id ? { id: row.staff_id, fullName: row.staff_name } : null,
     assignedAt: row.assigned_at ?? null,
     department: row.department_id ? { id: row.department_id, name: row.department_name } : null,
-    supervisor: row.supervisor_id ? { id: row.supervisor_id, fullName: row.supervisor_name } : null,
+    supervisor: row.supervisor_id ? { id: row.supervisor_id, fullName: row.supervisor_name, isActive: row.supervisor_active } : null,
     escalationLevel: row.escalation_level ?? 0,
     lastActivityAt: row.last_activity_at ?? null,
     lastReopenedAt: row.last_reopened_at ?? null,
@@ -142,7 +142,7 @@ export function toComplaintDetail({ row, images, history, remarks, reopens = [],
       ? { id: row.state_classification_id, name: row.state_classification_name }
       : null,
     supervisor: row.supervisor_id
-      ? { id: row.supervisor_id, fullName: row.supervisor_name, assignedAt: row.supervisor_assigned_at }
+      ? { id: row.supervisor_id, fullName: row.supervisor_name, isActive: row.supervisor_active, assignedAt: row.supervisor_assigned_at }
       : null,
     reopens: reopens.map((cycle) => ({
       id: cycle.id,

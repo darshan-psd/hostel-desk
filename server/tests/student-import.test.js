@@ -177,7 +177,7 @@ describe('File intake', () => {
     });
     assert.equal(res.status, 200);
     const wb = XLSX.read(res.body, { type: 'buffer', cellNF: true });
-    assert.deepEqual(wb.SheetNames, ['Students', 'Instructions', 'Hostels', 'Blocks', 'Rooms', 'Departments', 'Academic Years']);
+    assert.deepEqual(wb.SheetNames, ['Students', 'Instructions', 'Hostels', 'Blocks', 'Rooms', 'Departments', 'Faculty', 'Academic Years']);
     assert.equal(wb.Sheets.Students.B2.v, '26CSE0001');
     assert.equal(wb.Sheets.Students.B2.t, 's');
     assert.ok(XLSX.utils.sheet_to_json(wb.Sheets.Rooms).some((r) => r['Hostel code'] === 'NGH' && r['Room number'] === '101'));
@@ -530,5 +530,54 @@ describe('Mapping and label refinements', () => {
     const labels = [...res.body.data.accountStatus, ...res.body.data.sources].map((g) => g.label);
     assert.ok(labels.includes('Awaiting registration') && labels.includes('Excel import'), labels.join(','));
     assert.ok(!labels.some((l) => /_/.test(l)));
+  });
+});
+
+describe('outpass columns in the import', () => {
+  const OUT = [...HEADER, 'Section', 'School', 'Mentor', 'HOD', 'Dean', 'Warden'];
+  const row = (i, out, overrides) => [...student(i, overrides), ...out];
+
+  it('assigns the mentor, stores the section and checks the mapped authorities', async () => {
+    const file = workbook([OUT,
+      row(900, ['Section b', 'SET', 'men-cse', 'Dr. B. Ramesh', 'dean.set@example.com', 'WRD-ABH'], { room: 'G01' }),
+      row(901, ['', '', '', '', '', ''], { room: 'G02' })]);
+    const { id, session } = await importAll(file);
+    assert.equal(session.summary.readyToImport, 2, JSON.stringify(await rowsOf(id)));
+    assert.equal((await confirm(id)).status, 202);
+    const { rows } = await pool.query(
+      `SELECT sr.section, u.full_name AS mentor FROM student_registry sr LEFT JOIN mentor_assignments m ON m.registry_id = sr.id AND m.ended_at IS NULL LEFT JOIN users u ON u.id = m.mentor_id
+        WHERE sr.register_number IN ('26IMP0900', '26IMP0901') ORDER BY sr.register_number`);
+    assert.deepEqual(rows, [{ section: 'B', mentor: 'Dr. N. Kavitha' }, { section: null, mentor: null }]);
+  });
+
+  it('reports unknown, ambiguous and mismatching faculty per row and imports none of them', async () => {
+    await pool.query("UPDATE users SET full_name = 'T. Arul' WHERE id = (SELECT user_id FROM management_staff WHERE employee_code = 'MEN-CSE')");
+    const file = workbook([OUT,
+      row(910, ['A', '', 'Dr. N. Kavith', '', '', '']), // a near miss is not guessed
+      row(911, ['A', '', 'T. Arul', '', '', '']),
+      row(912, ['A', '', '', 'HOD-IT', '', '']),
+      row(913, ['A', 'School of Magic', '', '', '', '']),
+      row(914, ['A', '', '', '', '', 'WRD-NGH']),
+      row(915, ['A B C', '', '', '', '', ''])]);
+    const { id, session } = await importAll(file);
+    await pool.query("UPDATE users SET full_name = 'Dr. N. Kavitha' WHERE id = (SELECT user_id FROM management_staff WHERE employee_code = 'MEN-CSE')");
+    const codes = (await rowsOf(id)).map((r) => r.issues.find((i) => i.severity === 'error')?.code);
+    assert.deepEqual(codes, ['unknown_faculty', 'ambiguous_faculty', 'authority_mismatch', 'unknown_school', 'authority_mismatch', 'invalid_format']);
+    assert.equal(session.summary.readyToImport, 0);
+    assert.equal(session.summary.unresolvedFaculty, 5);
+  });
+
+  it('changes the mentor of an existing student only after approval', async () => {
+    const file = workbook([OUT, row(900, ['B', '', 'MEN-IT', '', '', ''], { room: 'G01' })]);
+    const { id } = await importAll(file, { mode: 'update' });
+    const [r] = await rowsOf(id);
+    assert.equal(r.status, 'update');
+    assert.equal(r.changes.mentor.incomingLabel, 'T. Arul');
+    assert.equal(r.changes.mentor.approved, false);
+    assert.equal((await api.patch(admin, `/api/admin/student-imports/${id}/rows/${r.id}`, { approve: { mentor: true } })).status, 200);
+    assert.equal((await confirm(id)).status, 202);
+    const { rows } = await pool.query(
+      `SELECT u.full_name FROM mentor_assignments m JOIN student_registry sr ON sr.id = m.registry_id JOIN users u ON u.id = m.mentor_id WHERE sr.register_number = '26IMP0900' AND m.ended_at IS NULL`);
+    assert.deepEqual(rows, [{ full_name: 'T. Arul' }]);
   });
 });

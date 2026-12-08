@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { CalendarClock, GraduationCap, Mail, Plus, RotateCcw, Trash2, UserRoundSearch, Wrench } from 'lucide-react';
+import { CalendarClock, GraduationCap, Mail, RotateCcw, Wrench } from 'lucide-react';
 import { adminApi } from '@/api/admin.api.js';
 import Button from '@/components/ui/Button.jsx';
 import { Card, CardBody, CardFooter, CardHeader } from '@/components/ui/Card.jsx';
 import FormField from '@/components/ui/FormField.jsx';
 import Input from '@/components/ui/Input.jsx';
-import Select from '@/components/ui/Select.jsx';
 import Switch from '@/components/ui/Switch.jsx';
 import Textarea from '@/components/ui/Textarea.jsx';
 import { useToast } from '@/hooks/useToast.js';
@@ -58,42 +57,7 @@ function Toggle({ label, hint, checked, onChange }) {
   );
 }
 
-const num = (value) => (value === '' || value === null || value === undefined ? null : Number(value));
 const str = (value) => (value === null || value === undefined ? '' : String(value));
-
-function LimitRules({ rules, onChange, targets, targetKey, targetLabel }) {
-  const update = (index, patch) => onChange(rules.map((rule, i) => (i === index ? { ...rule, ...patch } : rule)));
-  return (
-    <div className="space-y-2">
-      {rules.map((rule, index) => (
-        <div key={index} className="grid grid-cols-2 gap-2 sm:grid-cols-[2fr_1fr_1fr_1fr_auto]">
-          <Select
-            aria-label={targetLabel}
-            value={str(rule[targetKey])}
-            onChange={(event) => update(index, { [targetKey]: event.target.value })}
-            placeholder={`Choose ${targetLabel.toLowerCase()}`}
-            options={targets}
-          />
-          {['dailyLimit', 'weeklyLimit', 'monthlyLimit'].map((key) => (
-            <Input
-              key={key}
-              type="number"
-              min={1}
-              aria-label={key.replace('Limit', ' limit')}
-              placeholder={key.replace('Limit', '')}
-              value={str(rule[key])}
-              onChange={(event) => update(index, { [key]: event.target.value })}
-            />
-          ))}
-          <Button variant="ghost" size="sm" leftIcon={Trash2} aria-label="Remove rule" onClick={() => onChange(rules.filter((_, i) => i !== index))} />
-        </div>
-      ))}
-      <Button variant="secondary" size="sm" leftIcon={Plus} onClick={() => onChange([...rules, { [targetKey]: '', dailyLimit: '', weeklyLimit: '', monthlyLimit: '' }])}>
-        Add {targetLabel.toLowerCase()} rule
-      </Button>
-    </div>
-  );
-}
 
 const EMAIL_EVENTS = [
   ['submitted', 'New complaint submitted', 'Admin, warden and estate manager are emailed (required by policy; keep on).'],
@@ -103,31 +67,21 @@ const EMAIL_EVENTS = [
   ['reopened', 'Reopened', 'The previous handlers are told.'],
   ['escalated', 'Escalated', 'The next level of management is told.'],
   ['closed', 'Closed', 'The student is told the complaint is closed.'],
+  ['outpass', 'Outpass updates', 'Approvers, the student and the warden are emailed as an outpass moves on.'],
 ];
 
 /**
- * Workflow and policy settings: auto-close, reopen window, complaint-limit
- * monitoring, the monthly report schedule, which events send email, the
- * student lifecycle policy and staff specializations.
+ * Workflow and policy settings: auto-close, reopen window, the monthly report
+ * schedule, which events send email, the student lifecycle policy and staff
+ * specializations.
  */
-export default function PolicySettings({ initial, hostels = [] }) {
+export default function PolicySettings({ initial }) {
   const [autoClose, setAutoClose] = useState({ ...initial.autoClose });
   const [reopenDays, setReopenDays] = useState(str(initial.reopenWindowDays));
-  const [limits, setLimits] = useState({
-    ...initial.complaintLimits,
-    hostelRules: initial.complaintLimits.hostelRules ?? [],
-    blockRules: initial.complaintLimits.blockRules ?? [],
-  });
   const [schedule, setSchedule] = useState({ ...initial.reportSchedule });
   const [emailEvents, setEmailEvents] = useState({ ...initial.emailEvents });
   const [lifecycle, setLifecycle] = useState({ ...initial.studentLifecycle });
   const [specializations, setSpecializations] = useState((initial.staffSpecializations ?? []).join('\n'));
-
-  const blocks = hostels.flatMap((hostel) => hostel.blocks.map((block) => ({ value: String(block.id), label: `${hostel.code ?? hostel.name} · ${block.name}` })));
-  const ruleOut = (rules, key) =>
-    rules
-      .filter((rule) => rule[key])
-      .map((rule) => ({ [key]: Number(rule[key]), dailyLimit: num(rule.dailyLimit), weeklyLimit: num(rule.weeklyLimit), monthlyLimit: num(rule.monthlyLimit) }));
 
   return (
     <div className="space-y-6">
@@ -154,74 +108,6 @@ export default function PolicySettings({ initial, hostels = [] }) {
                 <Input id="reopen-days" type="number" min={0} max={365} value={reopenDays} onChange={(event) => setReopenDays(event.target.value)} />
               </FormField>
             </div>
-          </>
-        )}
-      </Section>
-
-      <Section
-        title="Complaint limits"
-        icon={UserRoundSearch}
-        description="Highlights students who raise many complaints so wardens can follow up. Monitoring only: nobody is blocked unless the restriction policy below is enabled and an admin restricts a student after review."
-        footerNote="Blank limits mean no limit for that period. Emergency complaints are never restricted."
-        build={() => ({
-          complaintLimits: {
-            monitoringEnabled: limits.monitoringEnabled,
-            period: limits.period,
-            dailyLimit: num(limits.dailyLimit),
-            weeklyLimit: num(limits.weeklyLimit),
-            monthlyLimit: num(limits.monthlyLimit),
-            includeClosed: limits.includeClosed,
-            countReopened: limits.countReopened,
-            hostelRules: ruleOut(limits.hostelRules, 'hostelId'),
-            blockRules: ruleOut(limits.blockRules, 'blockId'),
-            enforcementEnabled: limits.enforcementEnabled,
-          },
-        })}
-      >
-        {(errors) => (
-          <>
-            <Toggle label="Monitor complaint counts" checked={limits.monitoringEnabled} onChange={(monitoringEnabled) => setLimits({ ...limits, monitoringEnabled })} />
-            <div className="grid gap-4 sm:grid-cols-4">
-              <FormField label="Default period" htmlFor="lim-period">
-                <Select
-                  id="lim-period"
-                  value={limits.period}
-                  onChange={(event) => setLimits({ ...limits, period: event.target.value })}
-                  options={[
-                    { value: 'daily', label: 'Daily' },
-                    { value: 'weekly', label: 'Weekly' },
-                    { value: 'monthly', label: 'Monthly' },
-                  ]}
-                />
-              </FormField>
-              {['dailyLimit', 'weeklyLimit', 'monthlyLimit'].map((key) => (
-                <FormField key={key} label={`${key.replace('Limit', '')} limit`.replace(/^./, (c) => c.toUpperCase())} htmlFor={`lim-${key}`} error={errors[`complaintLimits.${key}`]}>
-                  <Input id={`lim-${key}`} type="number" min={1} value={str(limits[key])} onChange={(event) => setLimits({ ...limits, [key]: event.target.value })} placeholder="No limit" />
-                </FormField>
-              ))}
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Toggle label="Count closed and resolved complaints" checked={limits.includeClosed} onChange={(includeClosed) => setLimits({ ...limits, includeClosed })} />
-              <Toggle label="Count each reopen as a complaint" checked={limits.countReopened} onChange={(countReopened) => setLimits({ ...limits, countReopened })} />
-            </div>
-            <FormField label="Hostel-specific limits" hint="Override the defaults for a hostel (block rules take precedence).">
-              <LimitRules
-                rules={limits.hostelRules}
-                onChange={(hostelRules) => setLimits({ ...limits, hostelRules })}
-                targets={hostels.map((hostel) => ({ value: String(hostel.id), label: hostel.name }))}
-                targetKey="hostelId"
-                targetLabel="Hostel"
-              />
-            </FormField>
-            <FormField label="Block-specific limits">
-              <LimitRules rules={limits.blockRules} onChange={(blockRules) => setLimits({ ...limits, blockRules })} targets={blocks} targetKey="blockId" targetLabel="Block" />
-            </FormField>
-            <Toggle
-              label="Allow admins to restrict students (approved policy)"
-              hint="Off by default. When on, an admin may restrict a student who exceeded the limit, after review. Emergency complaints are always accepted."
-              checked={limits.enforcementEnabled}
-              onChange={(enforcementEnabled) => setLimits({ ...limits, enforcementEnabled })}
-            />
           </>
         )}
       </Section>
@@ -258,7 +144,7 @@ export default function PolicySettings({ initial, hostels = [] }) {
       <Section
         title="Email notifications"
         icon={Mail}
-        description="Choose which complaint events also send an email. In-app notifications are always created."
+        description="Choose which events also send an email. In-app notifications are always created."
         build={() => ({ emailEvents })}
       >
         {() => (
@@ -309,7 +195,7 @@ export default function PolicySettings({ initial, hostels = [] }) {
         build={() => ({ staffSpecializations: specializations.split('\n').map((line) => line.trim()).filter(Boolean) })}
       >
         {(errors) => (
-          <FormField htmlFor="specializations" error={errors.staffSpecializations}>
+          <FormField label="Specializations" htmlFor="specializations" error={errors.staffSpecializations}>
             <Textarea id="specializations" rows={6} value={specializations} onChange={(event) => setSpecializations(event.target.value)} />
           </FormField>
         )}

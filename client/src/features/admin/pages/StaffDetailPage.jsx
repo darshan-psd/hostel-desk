@@ -137,7 +137,8 @@ export default function StaffDetailPage() {
                 columns={1}
                 items={[
                   { label: 'Category', value: staff.category?.name ?? 'General' },
-                  { label: 'Department', value: staff.department },
+                  { label: 'Department', value: staff.department ?? 'None' },
+                  { label: 'Specialization', value: staff.specialization },
                   { label: 'Assigned hostel', value: staff.hostel?.name ?? 'All hostels' },
                   { label: 'Assigned block', value: staff.block?.name ?? 'All blocks' },
                   { label: 'Email', value: staff.email },

@@ -1,6 +1,6 @@
 import { generateToken } from '../../utils/tokens.js';
 import { hashPassword } from '../../utils/password.js';
-import { DEMO_STUDENT, DEMO_STUDENT_GRADUATING, FLOOR_LABELS, HOSTELS, MANAGEMENT, STAFF, STUDENT_REGISTRY } from './data/demo.data.js';
+import { ACADEMIC_STAFF, DEMO_STUDENT, DEMO_STUDENT_GRADUATING, FLOOR_LABELS, HOSTELS, MANAGEMENT, STAFF, STUDENT_REGISTRY } from './data/demo.data.js';
 
 const roomNumberFor = (floor, index) => (floor === 0 ? `G0${index}` : `${floor}0${index}`);
 
@@ -182,6 +182,34 @@ export async function seedDemo(client, { log, demoPassword }) {
       [name, DEMO_DEPARTMENT_CODES[name] ?? null],
     );
     await client.query('UPDATE academic_departments SET code = $2 WHERE lower(name) = lower($1) AND code IS NULL AND deleted_at IS NULL', [name, DEMO_DEPARTMENT_CODES[name] ?? null]);
+  }
+
+  // Outpass approvers and their assignments
+  for (const person of ACADEMIC_STAFF) {
+    if ((await client.query('SELECT 1 FROM management_staff WHERE employee_code = $1', [person.code])).rowCount) continue;
+    const { rows } = await client.query(
+      'INSERT INTO users (role, full_name, email, mobile, password_hash, password_changed_at) VALUES ($1, $2, $3, $4, $5, now()) RETURNING id',
+      [person.role, person.fullName, person.email, person.mobile, await hashPassword(demoPassword)],
+    );
+    const userId = rows[0].id;
+    await client.query('INSERT INTO management_staff (user_id, role, employee_code, designation) VALUES ($1, $2, $3, $4)', [userId, person.role, person.code, person.designation]);
+    const academicId = async (name) => (await client.query('SELECT id FROM academic_departments WHERE lower(name) = lower($1) AND deleted_at IS NULL', [name])).rows[0].id;
+    // An assignment made by an administrator always wins over the demo one.
+    for (const [department, year] of person.classes ?? []) {
+      await client.query('INSERT INTO mentor_assignments (mentor_id, department_id, academic_year) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [userId, await academicId(department), year]);
+    }
+    for (const department of person.departments ?? []) {
+      await client.query('INSERT INTO hod_assignments (hod_id, department_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [userId, await academicId(department)]);
+    }
+    if (person.school) {
+      await client.query('INSERT INTO schools (name, code) VALUES ($1, $2) ON CONFLICT DO NOTHING', [person.school.name, person.school.code]);
+      const schoolId = (await client.query('SELECT id FROM schools WHERE code = $1 AND deleted_at IS NULL', [person.school.code])).rows[0].id;
+      for (const name of new Set(STUDENT_REGISTRY.map((entry) => entry.department))) {
+        await client.query('UPDATE academic_departments SET school_id = $1 WHERE id = $2 AND school_id IS NULL', [schoolId, await academicId(name)]);
+      }
+      await client.query('INSERT INTO dean_assignments (dean_id, school_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [userId, schoolId]);
+    }
+    accounts.push({ role: person.role, login: person.code, password: demoPassword, name: `${person.fullName} (${person.designation})` });
   }
 
   // Registered students (one active, one close to graduation)

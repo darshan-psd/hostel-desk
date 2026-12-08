@@ -7,7 +7,7 @@ import { SERIES, useReport } from '../reportUtils.js';
 
 const ICONS = {
   total: Users, active: UserCheck, inactive: UserRoundX, awaiting: QrCode, with_room: BedDouble, without_room: BedDouble, new: UserPlus,
-  excel: FileSpreadsheet, qr: QrCode, manual: UserPlus, restricted: MessageSquareWarning, graduated: GraduationCap, occupancy: BedDouble, complaints: MessageSquareWarning,
+  excel: FileSpreadsheet, qr: QrCode, manual: UserPlus, graduated: GraduationCap, occupancy: BedDouble, complaints: MessageSquareWarning,
 };
 const MAX_SLICES = 7;
 

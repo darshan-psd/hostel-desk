@@ -3,6 +3,7 @@ import { createBrowserRouter } from 'react-router-dom';
 import { ROLES, portalOf } from '@/constants/roles.js';
 import ForbiddenPage from '@/features/errors/ForbiddenPage.jsx';
 import NotFoundPage from '@/features/errors/NotFoundPage.jsx';
+import { adminOutpassRoutes, deanRoutes, hodRoutes, mentorRoutes, studentOutpassRoutes, wardenOutpassRoutes } from './outpassRoutes.jsx';
 import AuthLayout from '@/layouts/AuthLayout.jsx';
 import DashboardLayout from '@/layouts/DashboardLayout.jsx';
 import GuestRoute from './GuestRoute.jsx';
@@ -81,7 +82,6 @@ const analyticsRoutes = [
 
 // Warden / Estate Manager / Supervisor (shared complaint console, scoped by the server)
 const ManageDashboard = page(() => import('@/features/manage/pages/ManageDashboard.jsx'));
-const ComplaintLimitsPage = page(() => import('@/features/manage/pages/ComplaintLimitsPage.jsx'));
 
 // Staff
 const StaffDashboard = page(() => import('@/features/staff/pages/StaffDashboard.jsx'));
@@ -139,6 +139,7 @@ export const router = createBrowserRouter([
     { path: 'track', element: <TrackComplaintPage /> },
     { path: 'history', element: <MyComplaintsPage history /> },
     { path: 'feedback', element: <StudentFeedbackPage /> },
+    ...studentOutpassRoutes,
     { path: 'notifications', element: <NotificationsPage /> },
     { path: 'profile', element: <ProfilePage /> },
   ]),
@@ -167,11 +168,11 @@ export const router = createBrowserRouter([
     { path: 'settings', element: <SettingsPage /> },
     { path: 'users', element: <UsersPage /> },
     { path: 'departments', element: <DepartmentsPage /> },
-    { path: 'complaint-limits', element: <ComplaintLimitsPage /> },
     { path: 'monthly-reports', element: <MonthlyReportsPage /> },
     { path: 'email-outbox', element: <EmailOutboxPage /> },
     { path: 'deactivation-requests', element: <DeactivationRequestsPage /> },
     { path: 'login-activity', element: <LoginActivityPage /> },
+    ...adminOutpassRoutes,
     ...analyticsRoutes,
     { path: 'analytics/students', element: <StudentAnalyticsPage /> },
     { path: 'analytics/email-settings', element: <EmailReportSettingsPage /> },
@@ -187,7 +188,7 @@ export const router = createBrowserRouter([
     { path: 'complaints/:id', element: <AdminComplaintDetailPage /> },
     { path: 'students', element: <StudentsPage /> },
     { path: 'students/:id', element: <StudentDetailPage /> },
-    { path: 'complaint-limits', element: <ComplaintLimitsPage /> },
+    ...wardenOutpassRoutes,
     { path: 'notifications', element: <NotificationsPage /> },
     { path: 'profile', element: <ProfilePage /> },
   ]),
@@ -209,6 +210,11 @@ export const router = createBrowserRouter([
     { path: 'notifications', element: <NotificationsPage /> },
     { path: 'profile', element: <ProfilePage /> },
   ]),
+
+  // Outpass approvers (no access to complaints)
+  ...[[ROLES.MENTOR, mentorRoutes], [ROLES.HOD, hodRoutes], [ROLES.DEAN, deanRoutes]].map(([role, routes]) =>
+    portal(role, [...routes, { path: 'notifications', element: <NotificationsPage /> }, { path: 'profile', element: <ProfilePage /> }]),
+  ),
 
   portal(ROLES.STAFF, [
     { index: true, element: <StaffDashboard /> },

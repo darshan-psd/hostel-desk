@@ -1,21 +1,32 @@
 const BOM = String.fromCharCode(0xfeff);
 
 /**
+ * One CSV cell. Text a spreadsheet would run as a formula (=, +, -, @, tab, CR)
+ * gets a leading apostrophe. Same rule as server/src/utils/csv.js.
+ */
+function cell(value) {
+  if (value === null || value === undefined) return '';
+  let text = String(value);
+  if (/^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** CSV text for `rows`, without the BOM. */
+export function toCsv(columns, rows) {
+  return [columns.map((column) => cell(column.header)), ...rows.map((row) => columns.map((column) => cell(column.value(row))))]
+    .map((cells) => cells.join(','))
+    .join('\r\n');
+}
+
+/**
  * Download rows as a CSV file (opens fine in Excel / Google Sheets).
  * @param {string} filename
  * @param {Array<{ header: string, value: (row: any) => unknown }>} columns
  * @param {any[]} rows
  */
 export function downloadCsv(filename, columns, rows) {
-  const escape = (value) => {
-    if (value === null || value === undefined) return '';
-    const text = String(value);
-    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-  };
-  const lines = [columns.map((column) => escape(column.header)).join(',')];
-  for (const row of rows) lines.push(columns.map((column) => escape(column.value(row))).join(','));
   // BOM so Excel detects UTF-8.
-  downloadBlob(new Blob([`${BOM}${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' }), filename);
+  downloadBlob(new Blob([`${BOM}${toCsv(columns, rows)}`], { type: 'text/csv;charset=utf-8' }), filename);
 }
 
 /** Save a Blob (e.g. an authenticated download) as a file. */

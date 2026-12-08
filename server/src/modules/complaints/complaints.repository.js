@@ -93,7 +93,7 @@ const DETAIL_SELECT = `
          c.escalation_level, c.escalated_at, c.supervisor_id, c.supervisor_assigned_at,
          c.department_id, d.name AS department_name, d.kind AS department_kind, d.is_maintenance AS department_is_maintenance,
          c.state_classification_id, c.state_classification_name,
-         spu.full_name AS supervisor_name, spu.email AS supervisor_email,
+         spu.full_name AS supervisor_name, spu.email AS supervisor_email, spu.is_active AS supervisor_active,
          (c.due_at < now() AND ${SQL.OPEN('c')}) AS is_overdue,
          p.is_other, cc.icon AS category_icon,
          su.full_name AS student_name, su.email AS student_email, su.mobile AS student_mobile,
@@ -161,10 +161,21 @@ export async function listImages(complaintId, db = pool) {
   return rows;
 }
 
-export async function countImages(complaintId, kind, db = pool) {
+/**
+ * Completion photos added in the current round of work. A round starts when the
+ * complaint is assigned (also after a reopen) or sent back for rework.
+ */
+export async function countCompletionImagesThisRound(complaintId, db = pool) {
   const { rows } = await db.query(
-    'SELECT count(*) AS total FROM complaint_images WHERE complaint_id = $1 AND kind = $2 AND deleted_at IS NULL',
-    [complaintId, kind],
+    `SELECT count(*) AS total
+       FROM complaint_images i
+      WHERE i.complaint_id = $1 AND i.kind = 'completion' AND i.deleted_at IS NULL
+        AND i.created_at >= COALESCE(
+              GREATEST(
+                (SELECT max(a.assigned_at) FROM complaint_assignments a WHERE a.complaint_id = $1),
+                (SELECT max(h.created_at) FROM complaint_status_history h WHERE h.complaint_id = $1 AND h.event = 'rework_requested')
+              ), '-infinity')`,
+    [complaintId],
   );
   return rows[0].total;
 }
@@ -242,7 +253,7 @@ export async function findNotificationContext(complaintId, db) {
   const { rows } = await db.query(
     `SELECT su.full_name AS student_name, s.register_number, h.id AS hostel_id, h.name AS hostel_name, h.code AS hostel_code,
             b.id AS block_id, b.name AS block_name, f.label AS floor_label, f.floor_number, r.room_number,
-            c.department_id, d.name AS department_name, c.supervisor_id, c.state_classification_name, c.created_at
+            c.department_id, d.name AS department_name, spu.id AS supervisor_id, c.state_classification_name, c.created_at
        FROM complaints c
        JOIN users su ON su.id = c.student_id
        JOIN students s ON s.user_id = c.student_id
@@ -251,6 +262,8 @@ export async function findNotificationContext(complaintId, db) {
        JOIN blocks b ON b.id = r.block_id
        JOIN hostels h ON h.id = b.hostel_id
        LEFT JOIN departments d ON d.id = c.department_id
+       -- A deactivated supervisor can't act, so whoever covers for them is told instead.
+       LEFT JOIN users spu ON spu.id = c.supervisor_id AND spu.is_active AND spu.deleted_at IS NULL
       WHERE c.id = $1`,
     [complaintId],
   );

@@ -25,6 +25,8 @@ function toStaffDto(row) {
     email: row.email,
     mobile: row.mobile,
     department: row.department,
+    departmentId: row.department_id,
+    specialization: row.specialization,
     availability: row.availability,
     isActive: row.is_active,
     mustChangePassword: row.must_change_password,
@@ -50,6 +52,7 @@ const auditView = (dto) => ({
   email: dto.email,
   mobile: dto.mobile,
   department: dto.department,
+  specialization: dto.specialization,
   availability: dto.availability,
   category: dto.category?.name ?? null,
   hostel: dto.hostel?.name ?? null,
@@ -63,6 +66,23 @@ async function assertLocation({ hostelId, blockId }) {
   if (blockId && !(await staffRepository.blockBelongsToHostel(blockId, hostelId))) {
     throw ApiError.validation('That block is not in the chosen hostel.', { blockId: 'Choose a block in the selected hostel' });
   }
+}
+
+/**
+ * The department a staff member belongs to. Supervisors, department counts and
+ * analytics all go by it. When none is sent, the current one is kept, or the
+ * department responsible for the staff member's category is used.
+ */
+async function withDepartment(input, currentId, db) {
+  if (input.departmentId && input.departmentId !== currentId) {
+    const department = await staffRepository.findActiveDepartment(input.departmentId, db);
+    if (!department) throw ApiError.validation('Choose an active department.', { departmentId: 'Choose an active department' });
+    return { ...input, department: department.name };
+  }
+  if (input.departmentId !== undefined) return input;
+  if (currentId) return { ...input, departmentId: currentId };
+  const fallback = input.categoryId ? await staffRepository.findCategoryDepartment(input.categoryId, db) : null;
+  return { ...input, departmentId: fallback?.id ?? null, department: input.department ?? fallback?.name ?? null };
 }
 
 export async function listStaff(query) {
@@ -108,7 +128,7 @@ export async function createStaff(actor, input) {
         { role: ROLES.STAFF, fullName: input.fullName, email: input.email, mobile: input.mobile, passwordHash, mustChangePassword: true },
         db,
       );
-      await staffRepository.insertStaff({ ...input, userId: user.id }, db);
+      await staffRepository.insertStaff({ ...(await withDepartment(input, null, db)), userId: user.id }, db);
       if (!input.isActive) await staffRepository.setActive(user.id, false, db);
       const created = toStaffDto(await staffRepository.findStaff(user.id, db));
       await recordAdminAction(db, actor, {
@@ -132,7 +152,7 @@ export async function updateStaff(actor, staffId, input) {
   await withTransaction(async (db) => {
     const before = toStaffDto(await requireStaff(staffId, db));
     try {
-      await staffRepository.updateStaff(staffId, input, db);
+      await staffRepository.updateStaff(staffId, await withDepartment(input, before.departmentId, db), db);
     } catch (err) {
       rethrowUnique(err, UNIQUE);
     }

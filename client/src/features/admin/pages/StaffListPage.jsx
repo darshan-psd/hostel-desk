@@ -40,6 +40,7 @@ const columns = [
     ),
   },
   { key: 'category', header: 'Category', render: (row) => row.category?.name ?? 'General' },
+  { key: 'department', header: 'Department', render: (row) => row.department ?? <span className="text-slate-400">None</span> },
   { key: 'hostel', header: 'Hostel', render: (row) => (row.hostel ? `${row.hostel.name}${row.block ? ` · ${row.block.name}` : ''}` : 'All hostels') },
   {
     key: 'availability',
@@ -82,7 +83,7 @@ export default function StaffListPage() {
   useDocumentTitle('Maintenance staff');
   const navigate = useNavigate();
   const toast = useToast();
-  const { filters, page, update, setPage, clear, activeCount, queryKey } = useFilters(['search', 'categoryId', 'hostelId', 'status', 'availability']);
+  const { filters, page, update, setPage, clear, activeCount, queryKey } = useFilters(['search', 'categoryId', 'departmentId', 'hostelId', 'status', 'availability']);
   const lookups = useLookups();
   const { data, loading, error, reload } = useAsync((signal) => adminApi.staff.list({ ...filters, page, pageSize: PAGE_SIZE }, { signal }), [queryKey]);
   const [creating, setCreating] = useState(false);
@@ -102,6 +103,7 @@ export default function StaffListPage() {
       <FilterBar className="mb-4" onClear={clear} activeCount={activeCount}>
         <SearchBar className="lg:w-72" value={filters.search} onSearch={(search) => update({ search })} placeholder="Name, staff ID, email or mobile…" />
         <FilterSelect label="Category" value={filters.categoryId} onChange={(categoryId) => update({ categoryId })} options={toOptions(lookups.data?.categories)} />
+        <FilterSelect label="Department" value={filters.departmentId} onChange={(departmentId) => update({ departmentId })} options={toOptions(lookups.data?.departments)} />
         <FilterSelect label="Hostel" value={filters.hostelId} onChange={(hostelId) => update({ hostelId })} options={toOptions(lookups.data?.hostels)} />
         <FilterSelect
           label="Availability"

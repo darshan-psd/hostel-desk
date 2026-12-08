@@ -10,7 +10,7 @@ import { Bars, Donut, Gauge, Heatmap, TimeLines, VolumeArea } from '../component
 import ReportPage from '../components/ReportPage.jsx';
 import { ChartCard, KpiCard } from '../components/ReportUI.jsx';
 import { useReportsBase } from '../useReportFilters.js';
-import { SERIES, SEVERITY, fmtHours, groupStatuses, useReport } from '../reportUtils.js';
+import { SERIES, SEVERITY, complaintListLink, fmtHours, groupStatuses, useReport } from '../reportUtils.js';
 
 const ICONS = {
   total: ClipboardList, new: Inbox, pending: Hourglass, assigned: UserCheck, in_progress: Wrench, resolved: CircleCheckBig,
@@ -25,14 +25,7 @@ export default function AnalyticsDashboardPage() {
   const report = useReport((filters, { signal, fresh }) => reportsApi.dashboard({ ...filters, fresh: fresh ? 1 : undefined }, { signal }));
   const { data, loading, error, filters, apply, reload } = report;
 
-  // KPI → complaint list, limited to the same period.
-  const complaintsLink = (drill) => {
-    if (!drill || !data) return undefined;
-    const q = new URLSearchParams({ from: data.period.start, to: data.period.end, ...drill });
-    if (filters.hostelId) q.set('hostelId', filters.hostelId);
-    if (filters.categoryId) q.set('categoryId', filters.categoryId);
-    return `${home}/complaints?${q}`;
-  };
+  const complaintsLink = (drill) => (drill && data ? complaintListLink(home, data.period, filters, drill) : undefined);
   const kpis = data?.kpis ?? Array.from({ length: 15 }, (_, i) => ({ key: `k${i}`, label: '…' }));
   const chart = { loading, error, onRetry: reload };
   const statusGroups = groupStatuses(data?.status);
@@ -70,7 +63,7 @@ export default function AnalyticsDashboardPage() {
 
             <ChartCard title="Status distribution" info="Current status · click a slice to open those complaints" {...chart} empty={noComplaints}
               table={{ columns: [{ key: 'label', label: 'Status' }, { key: 'value', label: 'Complaints', align: 'right' }], rows: statusGroups, rowKey: (r) => r.key }}>
-              <Donut items={statusGroups} onSelect={(g) => navigate(`${home}/complaints?${new URLSearchParams({ from: data.period.start, to: data.period.end, status: g.statuses.join(',') })}`)} />
+              <Donut items={statusGroups} onSelect={(g) => navigate(complaintsLink({ status: g.statuses.join(',') }))} />
             </ChartCard>
             <ChartCard title="Priority distribution" {...chart} empty={noComplaints}
               table={{ columns: [{ key: 'label', label: 'Priority' }, { key: 'value', label: 'Complaints', align: 'right' }], rows: (data?.priority ?? []).map((p) => ({ ...p, label: PRIORITY_LABEL[p.key] })), rowKey: (r) => r.key }}>

@@ -2,6 +2,7 @@ import { pool } from '../../config/db.js';
 import { FILTER_GROUPS, TERMINAL_STATUSES } from '../../constants/complaints.js';
 import { likePattern } from '../../utils/request.js';
 import { complaintScopeSql } from '../access/scope.js';
+import { dayEndSql, dayStartSql } from '../../utils/time.js';
 
 const SORTS = {
   newest: 'c.created_at DESC, c.id DESC',
@@ -23,7 +24,7 @@ const TERMINAL_SQL = `(${TERMINAL_STATUSES.map((status) => `'${status}'`).join('
  *   scope: { studentId?: number, staffId?: number, staffView?: 'assigned'|'in_progress'|'active'|'completed',
  *            access?: import('../access/scope.js').Scope },
  *   filters: { search?, status?: string[], group?, priority?: string[], categoryId?, problemId?, staffId?,
- *              hostelId?, blockId?, roomId?, from?, to?, overdue?: boolean, unassigned?: boolean },
+ *              hostelId?, blockId?, floorId?, roomId?, workedById?, from?, to?, overdue?: boolean, unassigned?: boolean },
  *   sort?: keyof SORTS, limit: number, offset: number
  * }} options
  */
@@ -70,20 +71,26 @@ export async function listComplaints({ scope = {}, filters = {}, sort = 'newest'
   if (filters.categoryId) where.push(`c.category_id = ${add(filters.categoryId)}`);
   if (filters.problemId) where.push(`c.problem_id = ${add(filters.problemId)}`);
   if (filters.staffId) where.push(`ca.staff_id = ${add(filters.staffId)}`);
+  // Anyone who was ever assigned, as the analytics staff filter counts it (staffId is the current assignee only).
+  if (filters.workedById) {
+    where.push(`EXISTS (SELECT 1 FROM complaint_assignments wa WHERE wa.complaint_id = c.id AND wa.staff_id = ${add(filters.workedById)})`);
+  }
   if (filters.unassigned) where.push('ca.id IS NULL');
   if (filters.hostelId) where.push(`h.id = ${add(filters.hostelId)}`);
   if (filters.blockId) where.push(`b.id = ${add(filters.blockId)}`);
+  if (filters.floorId) where.push(`r.floor_id = ${add(filters.floorId)}`);
   if (filters.roomId) where.push(`r.id = ${add(filters.roomId)}`);
   if (filters.departmentId) where.push(`c.department_id = ${add(filters.departmentId)}`);
   if (filters.supervisorId) where.push(`c.supervisor_id = ${add(filters.supervisorId)}`);
   if (filters.stateClassificationId) where.push(`c.state_classification_id = ${add(filters.stateClassificationId)}`);
   if (filters.escalated) where.push('c.escalation_level > 0');
   if (filters.reopened) where.push('c.reopen_count > 0');
-  if (filters.noSupervisor) where.push('c.supervisor_id IS NULL');
+  // A deactivated supervisor can't act on the complaint, so it counts as having none.
+  if (filters.noSupervisor) where.push('spu.is_active IS NOT TRUE');
   if (filters.maintenanceOnly) where.push('(d.id IS NULL OR d.is_maintenance)');
   if (filters.departmentKind?.length) where.push(`d.kind = ANY(${add(filters.departmentKind)}::text[])`);
-  if (filters.from) where.push(`c.created_at >= ${add(filters.from)}::date`);
-  if (filters.to) where.push(`c.created_at < ${add(filters.to)}::date + 1`);
+  if (filters.from) where.push(`c.created_at >= ${dayStartSql(add(filters.from))}`);
+  if (filters.to) where.push(`c.created_at < ${dayEndSql(add(filters.to))}`);
   if (filters.overdue) where.push(`c.due_at < now() AND c.status NOT IN ${TERMINAL_SQL}`);
   if (filters.search) {
     const p = add(likePattern(filters.search));
@@ -105,7 +112,7 @@ export async function listComplaints({ scope = {}, filters = {}, sort = 'newest'
             b.id AS block_id, b.name AS block_name, b.code AS block_code,
             r.id AS room_id, r.room_number,
             ca.staff_id, stu.full_name AS staff_name, ca.assigned_at,
-            c.department_id, d.name AS department_name, c.supervisor_id, spu.full_name AS supervisor_name,
+            c.department_id, d.name AS department_name, c.supervisor_id, spu.full_name AS supervisor_name, spu.is_active AS supervisor_active,
             c.escalation_level, c.last_activity_at, c.last_reopened_at, c.state_classification_name
             ${myCompleted},
             count(*) OVER () AS total_count

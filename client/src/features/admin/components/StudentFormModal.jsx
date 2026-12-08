@@ -12,7 +12,7 @@ import { useToast } from '@/hooks/useToast.js';
 import { getErrorMessage, getFieldErrors } from '@/utils/errors.js';
 
 const YEARS = [1, 2, 3, 4, 5, 6].map((y) => ({ value: y, label: `Year ${y}` }));
-const FIELDS = ['fullName', 'registerNumber', 'email', 'mobile', 'alternateMobile', 'department', 'course', 'academicYear', 'batch', 'admissionDate', 'expectedGraduationDate', 'bedNumber'];
+const FIELDS = ['fullName', 'registerNumber', 'email', 'mobile', 'alternateMobile', 'department', 'course', 'academicYear', 'section', 'batch', 'admissionDate', 'expectedGraduationDate', 'bedNumber'];
 const REQUIRED = ['fullName', 'registerNumber', 'email', 'mobile', 'department', 'academicYear'];
 
 function initialForm(student) {
@@ -137,6 +137,7 @@ export default function StudentFormModal({ open, mode = 'create', student, onClo
           <FormField label="Academic year" htmlFor="sf-academicYear" required error={errors.academicYear}>
             <Select {...field('academicYear')} placeholder="Choose year" options={YEARS} />
           </FormField>
+          <FormField label="Section" htmlFor="sf-section" error={errors.section}><Input {...field('section')} placeholder="A" maxLength={10} className="uppercase" /></FormField>
           <FormField label="Batch" htmlFor="sf-batch" error={errors.batch}><Input {...field('batch')} placeholder="2023-2027" /></FormField>
           <FormField label="Admission date" htmlFor="sf-admissionDate" error={errors.admissionDate}><Input type="date" {...field('admissionDate')} /></FormField>
           <FormField label="Expected graduation" htmlFor="sf-expectedGraduationDate" error={errors.expectedGraduationDate}><Input type="date" {...field('expectedGraduationDate')} /></FormField>

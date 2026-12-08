@@ -19,7 +19,6 @@ const query = (schema) => validate({ query: schema });
  *   /state-classifications    Food state classifications (TN, AP, KL…)
  *   /students…                directory + lifecycle (deactivate, reactivate, bulk)
  *   /deactivation-requests    warden recommendations awaiting a decision
- *   /complaint-limits         monitoring, review, restriction
  *   /email-deliveries         email outbox status + retry
  */
 export const adminManagementRouter = Router();
@@ -55,11 +54,6 @@ a.patch('/students/:id/academic', byId, body(v.academicSchema), controller.updat
 a.get('/deactivation-requests', query(v.requestsQuerySchema), controller.listRequests);
 a.post('/deactivation-requests/:id/decision', byId, body(v.decideRequestSchema), controller.decideRequest);
 
-a.get('/complaint-limits', query(v.limitsQuerySchema), controller.limitMonitoring);
-a.post('/complaint-limits/students/:id/review', byId, body(v.limitReviewSchema), controller.reviewLimit);
-a.post('/complaint-limits/students/:id/restrict', byId, body(v.restrictionSchema), controller.restrict);
-a.post('/complaint-limits/students/:id/unrestrict', byId, body(v.restrictionSchema), controller.unrestrict);
-
 a.get('/email-deliveries', query(v.emailDeliveriesSchema), controller.listEmails);
 a.post('/email-deliveries/retry-failed', controller.retryFailedEmails);
 a.post('/email-deliveries/:id/retry', byId, controller.retryEmail);
@@ -79,5 +73,3 @@ m.get('/supervisors', query(v.supervisorsQuerySchema), controller.listSupervisor
 m.get('/students', wardenDesk, query(v.listStudentsSchema), controller.listStudents);
 m.get('/students/:id', wardenDesk, byId, controller.showStudent);
 m.post('/students/:id/recommend-deactivation', authorize(ROLES.WARDEN), byId, body(v.recommendSchema), controller.recommendDeactivation);
-m.get('/complaint-limits', wardenDesk, query(v.limitsQuerySchema), controller.limitMonitoring);
-m.post('/complaint-limits/students/:id/review', wardenDesk, byId, body(v.limitReviewSchema), controller.reviewLimit);

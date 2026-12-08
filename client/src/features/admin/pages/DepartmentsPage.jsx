@@ -50,7 +50,7 @@ export default function DepartmentsPage() {
       ),
     },
     { key: 'kind', header: 'Type', render: (row) => DEPARTMENT_KINDS[row.kind] ?? row.kind },
-    { key: 'supervisor', header: 'Default supervisor', render: (row) => row.defaultSupervisor?.fullName ?? <Badge tone="amber">None</Badge> },
+    { key: 'supervisor', header: 'Default supervisor', render: (row) => (row.defaultSupervisor ? <>{row.defaultSupervisor.fullName} {row.defaultSupervisor.isActive === false && <Badge tone="amber">Deactivated</Badge>}</> : <Badge tone="amber">None</Badge>) },
     {
       key: 'categories',
       header: 'Categories',

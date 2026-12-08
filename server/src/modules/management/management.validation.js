@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ROLES } from '../../constants/roles.js';
+import { ACADEMIC_ROLES, ROLES } from '../../constants/roles.js';
 import { ACADEMIC_STATUSES } from '../students/students.lifecycle.service.js';
 import {
   booleanString,
@@ -14,7 +14,7 @@ import {
   requiredText,
 } from '../../utils/validators.js';
 
-const MANAGED = [ROLES.ADMIN, ROLES.WARDEN, ROLES.ESTATE_MANAGER, ROLES.SUPERVISOR];
+const MANAGED = [ROLES.ADMIN, ROLES.WARDEN, ROLES.ESTATE_MANAGER, ROLES.SUPERVISOR, ...ACADEMIC_ROLES];
 const id = z.coerce.number().int().positive();
 const employeeCode = z
   .string({ error: 'Enter an employee ID' })
@@ -167,7 +167,6 @@ export const listStudentsSchema = z.object({
   accountStatus: z.enum(['active', 'inactive', 'suspended', 'deactivated', 'awaiting_registration']).optional(),
   academicStatus: z.enum(ACADEMIC_STATUSES).optional(),
   admissionYear: z.coerce.number().int().min(2000).max(2100).optional(),
-  restricted: booleanString,
   lifecycle: z.enum(['graduating']).optional(),
   // Student management additions.
   registration: z.enum(['registered', 'pending', 'all']).optional(),
@@ -178,30 +177,6 @@ export const listStudentsSchema = z.object({
   sort: z.enum(['name', 'register', 'department', 'year', 'hostel', 'room', 'created', 'lastLogin', 'complaints', 'graduation']).optional(),
   order: z.enum(['asc', 'desc']).optional(),
 });
-
-// ─── Complaint-limit monitoring ────────────────────────────────────────────
-export const limitsQuerySchema = z.object({
-  period: z.enum(['daily', 'weekly', 'monthly', 'custom']).optional(),
-  from: dateString,
-  to: dateString,
-  hostelId: optionalId,
-  blockId: optionalId,
-  categoryId: optionalId,
-  search: z.string().trim().max(100).optional(),
-  status: z.enum(['all', 'normal', 'near_limit', 'at_limit', 'exceeded']).optional(),
-  sort: z.enum(['count_desc', 'count_asc', 'excess', 'name', 'latest']).optional(),
-  ...paginationSchema,
-  format: z.enum(['json', 'csv']).optional(),
-});
-export const limitReviewSchema = z.object({
-  periodStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD'),
-  periodEnd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD'),
-  count: z.coerce.number().int().min(0),
-  limit: z.coerce.number({ error: 'Enter the limit' }).int().min(1),
-  status: z.enum(['reviewed', 'no_action', 'follow_up', 'genuine_issue'], { error: 'Choose a review outcome' }),
-  notes: optionalText(1000),
-});
-export const restrictionSchema = z.object({ reason });
 
 // ─── Email outbox ──────────────────────────────────────────────────────────
 export const emailDeliveriesSchema = z.object({

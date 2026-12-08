@@ -3,6 +3,7 @@ import { studentScopeSql } from '../access/scope.js';
 import { ROSTER_UNREGISTERED } from '../student-import/import.validate.js';
 import { DIRECTORY_CTE } from '../students/students.directory.service.js';
 import { COMPLAINT_FROM, bounds, complaintWhere, normalizeFilters, params } from './analytics.filters.js';
+import { localSql } from '../../utils/time.js';
 
 /**
  * Student analytics for the Reports module. Aggregates only: no names, emails
@@ -53,7 +54,6 @@ export async function getStudentAnalytics(rawQuery, scope) {
             count(*) FILTER (WHERE account_status = 'awaiting_registration') AS awaiting,
             count(*) FILTER (WHERE room_id IS NOT NULL) AS with_room,
             count(*) FILTER (WHERE room_id IS NULL AND account_status IN ('active', 'awaiting_registration')) AS without_room,
-            count(*) FILTER (WHERE complaint_restricted) AS restricted,
             count(*) FILTER (WHERE academic_status = 'graduated') AS graduated,
             count(*) FILTER (WHERE source = 'excel') AS excel,
             count(*) FILTER (WHERE source = 'qr') AS qr,
@@ -137,10 +137,10 @@ export async function getStudentAnalytics(rawQuery, scope) {
 
   // Bulk imports per month (last 12 months, whole institution; admins only see them in the UI).
   const imports = pool.query(
-    `WITH months AS (SELECT generate_series(date_trunc('month', now()) - interval '11 months', date_trunc('month', now()), interval '1 month')::date AS month)
+    `WITH months AS (SELECT generate_series(date_trunc('month', ${localSql('now()')}) - interval '11 months', date_trunc('month', ${localSql('now()')}), interval '1 month')::date AS month)
      SELECT to_char(m.month, 'YYYY-MM') AS month, count(s.id)::int AS sessions,
             COALESCE(sum(s.imported_rows), 0)::int AS imported, COALESCE(sum(s.updated_rows), 0)::int AS updated, COALESCE(sum(s.failed_rows), 0)::int AS failed
-       FROM months m LEFT JOIN student_import_sessions s ON date_trunc('month', s.finished_at)::date = m.month AND s.status IN ('completed', 'completed_with_errors')
+       FROM months m LEFT JOIN student_import_sessions s ON date_trunc('month', ${localSql('s.finished_at')})::date = m.month AND s.status IN ('completed', 'completed_with_errors')
       GROUP BY m.month ORDER BY m.month`,
   );
 
@@ -173,7 +173,6 @@ export async function getStudentAnalytics(rawQuery, scope) {
       kpi('excel', 'Excel-imported', k.excel),
       kpi('qr', 'QR-registered', k.qr),
       kpi('manual', 'Manually added', k.manual),
-      kpi('restricted', 'Restricted', k.restricted),
       kpi('graduated', 'Graduated', k.graduated),
       kpi('occupancy', 'Hostel occupancy', totalBeds ? Math.round((usedBeds / totalBeds) * 1000) / 10 : null, { unit: '%', info: 'Occupied and reserved beds ÷ beds in active rooms' }),
       kpi('complaints', 'Student complaints', complaintTotals.current, { previous: complaintTotals.previous, change: pct(complaintTotals.current, complaintTotals.previous), info: `Raised in the period by ${complaintTotals.students} student(s)` }),

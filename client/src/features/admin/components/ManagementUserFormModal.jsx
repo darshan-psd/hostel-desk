@@ -11,17 +11,20 @@ const SCOPE_HINT = {
   warden: 'Wardens see complaints and students only in these hostels (or blocks). With no hostel they see nothing.',
   estate_manager: 'Leave everything empty to oversee every department and hostel.',
   supervisor: 'Supervisors receive complaints routed to these departments, and assign those departments’ staff.',
+  mentor: 'Choose the classes or students of this mentor under Faculty Assignments afterwards.',
+  hod: 'Choose the department of this HOD under Faculty Assignments afterwards.',
+  dean: 'Choose the school of this dean under Faculty Assignments afterwards.',
 };
 
 /**
- * Create or edit an Admin / Warden / Estate Manager / Supervisor account.
+ * Create or edit a management account (including mentors, HODs and deans).
  * Hostel scopes apply to wardens (and optionally estate managers);
  * department scopes to supervisors and estate managers.
  */
-export default function ManagementUserFormModal({ open, user, hostels = [], departments = [], onClose, onSubmit }) {
+export default function ManagementUserFormModal({ open, user, defaultRole = 'warden', hostels = [], departments = [], onClose, onSubmit }) {
   const editing = Boolean(user);
   const initialValues = {
-    role: user?.role ?? 'warden',
+    role: user?.role ?? defaultRole,
     fullName: user?.fullName ?? '',
     email: user?.email ?? '',
     mobile: user?.mobile ?? '',
