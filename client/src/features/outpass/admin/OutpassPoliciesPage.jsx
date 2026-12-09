@@ -28,6 +28,8 @@ const NUMBERS = [
   ['maxAttachments', 'Supporting documents', 'files per application', 0, 10],
 ];
 
+const EMERGENCY_ROLES = [['mentor', 'Mentor'], ['hod', 'HOD'], ['ad', 'AD'], ['dean', 'Dean']];
+
 function PolicyForm({ initial, onSaved }) {
   const toast = useToast();
   const [values, setValues] = useState(initial);
@@ -42,13 +44,14 @@ function PolicyForm({ initial, onSaved }) {
       if (values[key] === '' || !Number.isInteger(value) || value < min || value > max) found[key] = `Enter a whole number from ${min} to ${max}`;
     }
     if (values.declaration.trim().length < 10) found.declaration = 'Please write at least 10 characters';
+    if (!values.emergencyApproverRoles?.length) found.emergencyApproverRoles = 'Choose at least one';
     setErrors(found);
     setFormError('');
     if (Object.keys(found).length) return;
     setSaving(true);
     try {
       const { message } = await outpassAdminApi.policy.save({
-        ...Object.fromEntries(NUMBERS.map(([key]) => [key, Number(values[key])])), notifyWardenOnGeneration: values.notifyWardenOnGeneration, declaration: values.declaration.trim(),
+        ...Object.fromEntries(NUMBERS.map(([key]) => [key, Number(values[key])])), notifyWardenOnGeneration: values.notifyWardenOnGeneration, declaration: values.declaration.trim(), emergencyApproverRoles: values.emergencyApproverRoles ?? [],
       });
       toast.success(message);
       onSaved();
@@ -74,6 +77,15 @@ function PolicyForm({ initial, onSaved }) {
           </div>
           <FormField className="mt-5" label="Declaration the student confirms" htmlFor="po-declaration" error={errors.declaration}><Textarea id="po-declaration" rows={3} maxLength={1000} value={values.declaration} onChange={set('declaration')} error={errors.declaration} /></FormField>
           <div className="mt-5 max-w-lg"><SwitchRow label="Also tell the warden when the student generates the document" checked={values.notifyWardenOnGeneration} onChange={(notifyWardenOnGeneration) => setValues((current) => ({ ...current, notifyWardenOnGeneration }))} /></div>
+          <fieldset className="mt-5 max-w-lg">
+            <legend className="text-sm font-medium text-slate-800">Who may authorize an emergency outpass</legend>
+            <p className="text-xs text-slate-500">Any one of them can approve; the other stages are then bypassed with their recorded reason. The Hostel Warden always gives the final approval.</p>
+            {EMERGENCY_ROLES.map(([role, label]) => (
+              <SwitchRow key={role} label={label} checked={(values.emergencyApproverRoles ?? []).includes(role)}
+                onChange={(on) => setValues((current) => ({ ...current, emergencyApproverRoles: on ? [...(current.emergencyApproverRoles ?? []), role] : (current.emergencyApproverRoles ?? []).filter((r) => r !== role) }))} />
+            ))}
+            {!values.emergencyApproverRoles?.length && <p className="mt-1 text-xs text-red-600">Choose at least one.</p>}
+          </fieldset>
         </CardBody>
         <CardFooter><Button type="submit" leftIcon={Save} loading={saving}>Save policy</Button></CardFooter>
       </Card>
@@ -130,7 +142,7 @@ export default function OutpassPoliciesPage() {
   ];
   return (
     <>
-      <PageHeader title="Outpass Policies" description="The approval order is fixed: Mentor, HOD, Dean. Then the warden is informed." />
+      <PageHeader title="Outpass Policies" description="Working days: Mentor → HOD → AD → Dean → Warden. Holidays (University Calendar): the Dean is skipped. Emergencies: one authorized approver, then the Warden." />
       <div className="space-y-6">
         {policy.error ? <Card><ErrorState onRetry={policy.reload} /></Card> : !policy.data ? <Skeleton className="h-72 w-full" /> : <PolicyForm key={policy.data.version} initial={policy.data} onSaved={policy.reload} />}
         <Card className="overflow-hidden">

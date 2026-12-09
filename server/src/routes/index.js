@@ -6,7 +6,7 @@ import authRoutes from '../modules/auth/auth.routes.js';
 import filesRoutes from '../modules/files/files.routes.js';
 import healthRoutes from '../modules/health/health.routes.js';
 import notificationsRoutes from '../modules/notifications/notifications.routes.js';
-import { deanRouter, hodRouter, mentorRouter, outpassRouter, wardenRouter } from '../modules/outpass/outpass.routes.js';
+import { deanRouter, hodRouter, adRouter, mentorRouter, outpassRouter, wardenRouter } from '../modules/outpass/outpass.routes.js';
 import analyticsRoutes from '../modules/analytics/analytics.routes.js';
 import registrationRoutes from '../modules/registration/registration.routes.js';
 import adminRoutes from './admin.routes.js';
@@ -27,7 +27,7 @@ import studentRoutes from './student.routes.js';
  *   /api/student/*         student only
  *   /api/staff/*           maintenance staff only
  *   /api/outpasses/*       student: own outpasses; single records and files for every outpass role, by visibility
- *   /api/mentor|hod|dean/* outpass approvers — applications that reached them
+ *   /api/mentor|hod|ad|dean/* outpass approvers — applications that reached them
  *   /api/warden/*          wardens — approved outpasses of their hostels, read and acknowledge only
  */
 const router = Router();
@@ -52,6 +52,7 @@ router.use('/staff', authenticate, authorize(ROLES.STAFF), staffRoutes);
 router.use('/outpasses', authenticate, authorize(ROLES.STUDENT, ...ACADEMIC_ROLES, ROLES.WARDEN, ROLES.ADMIN), outpassRouter);
 router.use('/mentor', authenticate, authorize(ROLES.MENTOR), mentorRouter);
 router.use('/hod', authenticate, authorize(ROLES.HOD), hodRouter);
+router.use('/ad', authenticate, authorize(ROLES.AD), adRouter);
 router.use('/dean', authenticate, authorize(ROLES.DEAN), deanRouter);
 router.use('/warden', authenticate, authorize(ROLES.WARDEN), wardenRouter);
 

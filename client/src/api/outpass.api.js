@@ -57,7 +57,7 @@ function portal(role) {
     reject: (id, remarks) => send('patch', `${base}/${id}/reject`, { remarks }),
   };
 }
-const portals = Object.fromEntries(['student', 'mentor', 'hod', 'dean', 'warden', 'admin'].map((role) => [role, portal(role)]));
+const portals = Object.fromEntries(['student', 'mentor', 'hod', 'ad', 'dean', 'warden', 'admin'].map((role) => [role, portal(role)]));
 export const outpassApiFor = (role) => portals[role];
 
 /** The official document. If its stored file was lost, the student's copy is rebuilt from the approved record. */
@@ -103,12 +103,22 @@ export const outpassAdminApi = {
   faculty: (options) => get('/admin/outpass-faculty', options),
   audit: (params, options) => list('/admin/outpasses/audit-logs', params, options),
   schools: { list: (options) => get('/admin/schools', options), ...crud('/admin/schools') },
-  assignments: Object.fromEntries(['mentor', 'hod', 'dean'].map((role) => {
+  assignments: Object.fromEntries(['mentor', 'hod', 'ad', 'dean'].map((role) => {
     const url = `/admin/${role}-assignments`;
     return [role, { list: (params, options) => list(url, params, options), ...crud(url) }];
   })),
   types: { list: (options) => get('/admin/outpass-types', options), ...crud('/admin/outpass-types') },
+  calendar: {
+    list: (params, options) => get('/admin/calendar', { ...options, params }),
+    month: (month, options) => get('/admin/calendar/month', { ...options, params: { month } }),
+    create: (body) => send('post', '/admin/calendar', body),
+    update: (id, body) => send('put', `/admin/calendar/${id}`, body),
+    remove: (id) => send('delete', `/admin/calendar/${id}`),
+  },
   policy: { get: (options) => get('/admin/outpass-policy', options), save: (body) => send('patch', '/admin/outpass-policy', body) },
   schedules: { list: (options) => get('/admin/outpasses/report-schedules', options), ...crud('/admin/outpasses/report-schedules') },
   retryDelivery: (id) => send('post', `/admin/outpasses/report-deliveries/${id}/retry`),
 };
+
+/** Day type and approval route a departure date would get (student form). */
+export const workflowPreview = (date, requestType, options) => get('/outpasses/workflow-preview', { ...options, params: { date, requestType } });

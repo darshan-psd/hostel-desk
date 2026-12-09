@@ -60,6 +60,7 @@ export const ACADEMIC_STAFF = [
   { code: 'MEN-IT', role: 'mentor', fullName: 'T. Arul', email: 'mentor.it@example.com', mobile: '9876503002', designation: 'Assistant Professor, IT', classes: [['Information Technology', 4]] },
   { code: 'HOD-CSE', role: 'hod', fullName: 'Dr. B. Ramesh', email: 'hod.cse@example.com', mobile: '9876503003', designation: 'Head of CSE', departments: ['Computer Science and Engineering'] },
   { code: 'HOD-IT', role: 'hod', fullName: 'Dr. G. Malathi', email: 'hod.it@example.com', mobile: '9876503004', designation: 'Head of IT', departments: ['Information Technology'] },
+  { code: 'AD-SET', role: 'ad', fullName: 'Dr. K. Meenakshi', email: 'ad.set@example.com', mobile: '9876503006', designation: 'Associate Dean, Engineering and Technology', school: { name: 'School of Engineering and Technology', code: 'SET' } },
   { code: 'DEAN-SET', role: 'dean', fullName: 'Dr. V. Subramanian', email: 'dean.set@example.com', mobile: '9876503005', designation: 'Dean, Engineering and Technology', school: { name: 'School of Engineering and Technology', code: 'SET' } },
 ];
 

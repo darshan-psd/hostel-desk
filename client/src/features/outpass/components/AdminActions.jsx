@@ -14,7 +14,7 @@ import { STAGES } from '../outpassMeta.js';
 function ReassignDialog({ outpass, onClose, onDone }) {
   const toast = useToast();
   const { data: faculty } = useAsync((signal) => outpassAdminApi.faculty({ signal }), []);
-  const open = STAGES.filter((stage) => !['APPROVED', 'REJECTED'].includes(outpass.approvals[stage.level - 1]?.status));
+  const open = STAGES.filter((stage) => ['PENDING', 'WAITING'].includes(outpass.approvals.find((a) => a.role === stage.key)?.status));
   return (
     <EntityFormModal
       open

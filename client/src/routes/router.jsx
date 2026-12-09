@@ -3,7 +3,7 @@ import { createBrowserRouter } from 'react-router-dom';
 import { ROLES, portalOf } from '@/constants/roles.js';
 import ForbiddenPage from '@/features/errors/ForbiddenPage.jsx';
 import NotFoundPage from '@/features/errors/NotFoundPage.jsx';
-import { adminOutpassRoutes, deanRoutes, hodRoutes, mentorRoutes, studentOutpassRoutes, wardenOutpassRoutes } from './outpassRoutes.jsx';
+import { adRoutes, adminOutpassRoutes, deanRoutes, hodRoutes, mentorRoutes, studentOutpassRoutes, wardenOutpassRoutes } from './outpassRoutes.jsx';
 import AuthLayout from '@/layouts/AuthLayout.jsx';
 import DashboardLayout from '@/layouts/DashboardLayout.jsx';
 import GuestRoute from './GuestRoute.jsx';
@@ -212,7 +212,7 @@ export const router = createBrowserRouter([
   ]),
 
   // Outpass approvers (no access to complaints)
-  ...[[ROLES.MENTOR, mentorRoutes], [ROLES.HOD, hodRoutes], [ROLES.DEAN, deanRoutes]].map(([role, routes]) =>
+  ...[[ROLES.MENTOR, mentorRoutes], [ROLES.HOD, hodRoutes], [ROLES.AD, adRoutes], [ROLES.DEAN, deanRoutes]].map(([role, routes]) =>
     portal(role, [...routes, { path: 'notifications', element: <NotificationsPage /> }, { path: 'profile', element: <ProfilePage /> }]),
   ),
 

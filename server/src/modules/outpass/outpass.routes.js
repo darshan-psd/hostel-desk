@@ -12,8 +12,9 @@ import { idParamSchema } from '../../utils/validators.js';
 import { loadViewer } from './outpass.access.js';
 import * as adminService from './outpass.admin.service.js';
 import * as approvals from './outpass.approvals.js';
+import * as calendar from './outpass.calendar.js';
 import { listAudit } from './outpass.audit.js';
-import { FACULTY_LEVELS, LEVELS, WARDEN_LEVEL } from './outpass.constants.js';
+import { FACULTY_LEVELS, LEVELS } from './outpass.constants.js';
 import * as documents from './outpass.document.js';
 import * as insights from './outpass.insights.js';
 import { listOutpasses, getOutpass } from './outpass.query.js';
@@ -72,6 +73,7 @@ const save = async (req, draftId) => {
 const savedMessage = (req) => (req.body.submit ? 'Application submitted. Your Mentor has been notified.' : 'Draft saved.');
 
 outpassRouter.get('/options', student, async (req, res) => sendSuccess(res, await studentService.formOptions(req.user.id)));
+outpassRouter.get('/workflow-preview', student, query(v.previewSchema), async (req, res) => sendSuccess(res, await studentService.previewWorkflow(req.validated.query)));
 outpassRouter.get('/dashboard', student, handle(async (_req, res, viewer) => sendSuccess(res, await insights.dashboard(viewer))));
 outpassRouter.get('/my', student, query(v.listSchema), list());
 outpassRouter.post('/', student, outpassSubmitLimiter, outpassFilesUpload, body(v.applicationSchema), async (req, res) => sendCreated(res, await save(req), { message: savedMessage(req) }));
@@ -99,10 +101,10 @@ outpassRouter.get('/:id/attachments/:attachmentId', validate({ params: v.attachm
 
 // ─── Decisions: /api/mentor, /api/hod, /api/dean, /api/warden ───────────────
 /** PATCH /outpasses/:id/approve and /reject for one approval level. */
-function addDecisionRoutes(router, level) {
-  const next = LEVELS[level.level];
+function addDecisionRoutes(router) {
   const decision = (value, schema) => [byId, body(schema), async (req, res) => {
-    await approvals.decide(actorFrom(req), idOf(req), { decision: value, remarks: req.body.remarks });
+    const { status } = await approvals.decide(actorFrom(req), idOf(req), { decision: value, remarks: req.body.remarks });
+    const next = LEVELS.find((l) => l.pending === status);
     const message = value === 'reject' ? 'Application rejected. The student has been notified.'
       : next ? `Approved and forwarded to the ${next.label}.`
         : 'Outpass approved. The student has been notified and can now generate the official outpass.';
@@ -116,24 +118,24 @@ function approverRouter(level) {
   const router = Router();
   addPortalRoutes(router);
   router.get('/outpasses', query(v.listSchema), list());
-  for (const view of ['pending', 'approved', 'rejected']) router.get(`/outpasses/${view}`, query(v.listSchema), list({ view }));
+  for (const view of ['pending', 'approved', 'rejected', 'emergency']) router.get(`/outpasses/${view}`, query(v.listSchema), list({ view }));
   if (level.role === ROLES.DEAN) {
     router.get('/departments', handle(async (_req, res, viewer) => sendSuccess(res, await insights.listDepartments(viewer))));
     router.get('/analytics', query(v.filterSchema), handle(async (req, res, viewer) => sendSuccess(res, await insights.analytics(viewer, req.validated.query))));
   }
   router.get('/outpasses/:id', byId, show);
-  addDecisionRoutes(router, level);
+  addDecisionRoutes(router);
   return router;
 }
-export const [mentorRouter, hodRouter, deanRouter] = FACULTY_LEVELS.map(approverRouter);
+export const [mentorRouter, hodRouter, adRouter, deanRouter] = FACULTY_LEVELS.map(approverRouter);
 
 // ─── /api/warden: final approval, plus oversight of the hostel's outpasses ──
 export const wardenRouter = Router();
 addPortalRoutes(wardenRouter);
 wardenRouter.get('/outpasses', query(v.listSchema), list());
-for (const view of ['pending', 'approved', 'rejected', 'valid']) wardenRouter.get(`/outpasses/${view}`, query(v.listSchema), list({ view }));
+for (const view of ['pending', 'approved', 'rejected', 'valid', 'emergency']) wardenRouter.get(`/outpasses/${view}`, query(v.listSchema), list({ view }));
 wardenRouter.get('/outpasses/:id', byId, show);
-addDecisionRoutes(wardenRouter, WARDEN_LEVEL);
+addDecisionRoutes(wardenRouter);
 wardenRouter.get('/notifications', query(v.listSchema), async (req, res) => {
   const { items, meta } = await wardenService.listNotices(req.user.id, req.validated.query);
   sendSuccess(res, items, { meta });
@@ -211,5 +213,14 @@ for (const { role } of FACULTY_LEVELS) {
 outpassAdminRouter.get('/outpass-types', async (_req, res) => sendSuccess(res, await adminService.listTypes()));
 outpassAdminRouter.post('/outpass-types', body(v.typeSchema), async (req, res) => sendCreated(res, await adminService.saveType(actorFrom(req), null, req.body), { message: 'Type added.' }));
 outpassAdminRouter.patch('/outpass-types/:id', byId, body(v.typePatchSchema), async (req, res) => sendSuccess(res, await adminService.saveType(actorFrom(req), idOf(req), req.body), { message: 'Type saved.' }));
+// University calendar: decides working-day vs holiday routing for new requests.
+outpassAdminRouter.get('/calendar', query(v.calendarListSchema), async (req, res) => sendSuccess(res, await calendar.listRules(req.validated.query)));
+outpassAdminRouter.get('/calendar/month', query(v.calendarMonthSchema), async (req, res) => sendSuccess(res, await calendar.monthView(req.validated.query.month)));
+outpassAdminRouter.post('/calendar', body(v.calendarSchema), async (req, res) => sendCreated(res, await calendar.saveRule(actorFrom(req), null, req.body), { message: 'Calendar entry added.' }));
+outpassAdminRouter.put('/calendar/:id', byId, body(v.calendarSchema), async (req, res) => sendSuccess(res, await calendar.saveRule(actorFrom(req), idOf(req), req.body), { message: 'Calendar entry saved.' }));
+outpassAdminRouter.delete('/calendar/:id', byId, async (req, res) => {
+  await calendar.removeRule(actorFrom(req), idOf(req));
+  sendSuccess(res, null, { message: 'Calendar entry removed.' });
+});
 outpassAdminRouter.get('/outpass-policy', async (_req, res) => sendSuccess(res, await adminService.getPolicy()));
 outpassAdminRouter.patch('/outpass-policy', body(v.policySchema), async (req, res) => sendSuccess(res, await adminService.savePolicy(actorFrom(req), req.body), { message: 'Policy saved.' }));

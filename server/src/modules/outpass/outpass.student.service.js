@@ -7,7 +7,8 @@ import { formatInstitutionDateTime, todayIso, zonedParts, zonedWallTimeToUtc } f
 import { assignmentProblems, resolveAuthorities } from './outpass.access.js';
 import { notFound } from './outpass.approvals.js';
 import { audit } from './outpass.audit.js';
-import { LEVELS, PENDING_STATUSES } from './outpass.constants.js';
+import { PENDING_STATUSES, levelForKey } from './outpass.constants.js';
+import { DAY_TYPES, buildWorkflow, dayTypeOf, requiredRoles } from './outpass.workflow.js';
 import * as notify from './outpass.notify.js';
 
 /** Creating, editing and submitting a student's own application. */
@@ -33,7 +34,8 @@ export async function formOptions(studentId) {
       name: a.full_name, registerNumber: a.register_number, department: a.department, school: a.school_name, academicYear: a.academic_year, section: a.section,
       hostel: a.hostel_name, block: a.block_name, room: a.room_number, email: a.email, mobile: a.mobile,
     },
-    authorities: { mentor: a.mentor_name, hod: a.hod_name, dean: a.dean_name, warden: a.warden_name },
+    authorities: { mentor: a.mentor_name, hod: a.hod_name, ad: a.ad_name, dean: a.dean_name, warden: a.warden_name },
+    emergencyApprovers: policy.emergency_approver_roles,
     problems: assignmentProblems(a),
     types: types.rows.map(typeDto),
     policy: {
@@ -102,7 +104,10 @@ export async function saveApplication(actor, input, files, draftId = null) {
         if (!rowCount) throw ApiError.validation(undefined, { previousOutpassId: 'The earlier application was not found' });
       }
 
-      const values = [input.typeId, input.reason, input.destination, exitAt, returnAt, input.emergencyContact ?? null];
+      // Priority follows the request type on the server; the client never sets it.
+      const emergency = input.requestType === 'EMERGENCY';
+      const values = [input.typeId, input.reason, input.destination, exitAt, returnAt, input.emergencyContact ?? null,
+        emergency ? 'EMERGENCY' : 'NORMAL', emergency ? 'HIGH_PRIORITY' : 'NORMAL', emergency ? (input.emergencyReason ?? null) : null];
       let outpassId = draftId;
       if (draftId) {
         const { rows } = await db.query('SELECT status FROM outpass_requests WHERE id = $1 AND student_id = $2 FOR UPDATE', [draftId, actor.id]);
@@ -111,15 +116,17 @@ export async function saveApplication(actor, input, files, draftId = null) {
           throw ApiError.conflict('A submitted application cannot be changed. Cancel it and apply again, so that every approval is given for the new details.', 'INVALID_TRANSITION');
         }
         await db.query(
-          `UPDATE outpass_requests SET outpass_type_id = $2, reason = $3, destination = $4, requested_exit_at = $5, requested_return_at = $6, emergency_contact = $7 WHERE id = $1`,
+          `UPDATE outpass_requests SET outpass_type_id = $2, reason = $3, destination = $4, requested_exit_at = $5, requested_return_at = $6, emergency_contact = $7,
+                  request_type = $8, priority = $9, emergency_reason = $10 WHERE id = $1`,
           [draftId, ...values],
         );
         const { rows: gone } = await db.query('DELETE FROM outpass_attachments WHERE outpass_id = $1 AND id = ANY($2::int[]) RETURNING storage_key', [draftId, input.removeAttachmentIds ?? []]);
         removed = gone.map((row) => row.storage_key);
       } else {
         const { rows } = await db.query(
-          `INSERT INTO outpass_requests (student_id, previous_outpass_id, outpass_type_id, reason, destination, requested_exit_at, requested_return_at, emergency_contact)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+          `INSERT INTO outpass_requests (student_id, previous_outpass_id, outpass_type_id, reason, destination, requested_exit_at, requested_return_at, emergency_contact,
+                                         request_type, priority, emergency_reason)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
           [actor.id, input.previousOutpassId ?? null, ...values],
         );
         outpassId = rows[0].id;
@@ -132,14 +139,17 @@ export async function saveApplication(actor, input, files, draftId = null) {
 
       if (input.submit) {
         const authorities = await resolveAuthorities(actor.id, db);
-        const problems = assignmentProblems(authorities);
+        // The departure date decides the workflow, using the university calendar (Asia/Kolkata wall date).
+        const calendar = await dayTypeOf(input.exitAt.slice(0, 10), db);
+        const plan = buildWorkflow({ requestType: input.requestType, dayType: calendar.dayType, emergencyRoles: policy.emergency_approver_roles });
+        const problems = assignmentProblems(authorities, requiredRoles(plan));
         if (problems.length) {
           blocked = { authorities, problems };
           throw ApiError.conflict(`You can't apply yet. ${problems.map((p) => p.message).join(' ')} The administrator has been informed.`, {
             code: 'OUTPASS_ASSIGNMENT_MISSING', details: { problems },
           });
         }
-        await submit(db, actor, outpassId, { input, type: types[0], policy, authorities, exitAt, returnAt, attachments });
+        await submit(db, actor, outpassId, { input, type: types[0], policy, authorities, exitAt, returnAt, attachments, calendar, plan });
       }
       return outpassId;
     });
@@ -169,12 +179,16 @@ function checkRules({ input, type, policy, authorities: a, exitAt, returnAt, att
   if (type.requires_emergency_contact && !input.emergencyContact) fields.emergencyContact = `${type.name} needs an emergency contact number`;
   if (type.requires_attachment && !attachments) fields.attachments = `${type.name} needs a supporting document`;
   if (!input.declaration) fields.declaration = 'Accept the declaration to submit';
+  if (input.requestType === 'EMERGENCY') {
+    if (!input.emergencyReason || input.emergencyReason.length < 5) fields.emergencyReason = 'Describe the emergency (at least 5 characters)';
+    if (!input.emergencyContact) fields.emergencyContact = 'An emergency request needs an emergency contact number';
+  }
   if (Object.keys(fields).length) throw ApiError.validation(undefined, fields);
 }
 
 async function submit(db, actor, id, ctx) {
   checkRules(ctx);
-  const { authorities: a, policy, type, exitAt, returnAt } = ctx;
+  const { authorities: a, policy, type, exitAt, returnAt, calendar, plan } = ctx;
   const { rows: open } = await db.query(
     `SELECT outpass_number, status, requested_exit_at, requested_return_at,
             requested_exit_at < $4 AND requested_return_at > $3 AS overlaps
@@ -201,23 +215,39 @@ async function submit(db, actor, id, ctx) {
   const snapshot = {
     studentName: a.full_name, registerNumber: a.register_number, email: a.email, mobile: a.mobile, department: a.department, schoolName: a.school_name,
     academicYear: a.academic_year, section: a.section, hostelName: a.hostel_name, blockName: a.block_name, roomNumber: a.room_number,
-    mentorName: a.mentor_name, hodName: a.hod_name, deanName: a.dean_name, wardenName: a.warden_name, typeName: type.name, declaration: policy.declaration, policyId: policy.id,
+    mentorName: a.mentor_name, hodName: a.hod_name, adName: a.ad_name, deanName: a.dean_name, wardenName: a.warden_name, typeName: type.name, declaration: policy.declaration, policyId: policy.id,
   };
-  for (const level of LEVELS) {
+  const pending = [];
+  for (const stage of plan.stages) {
+    const level = levelForKey(stage.key);
     await db.query(
       `INSERT INTO outpass_approvals (outpass_id, approval_level, approver_role, approver_id, approver_name, status, received_at)
-       VALUES ($1, $2::int, $3, $4, $5, $6, CASE WHEN $2::int = 1 THEN now() END)`,
-      [id, level.level, level.key, a[level.column], a[`${level.role}_name`], level.level === 1 ? 'PENDING' : 'WAITING'],
+       VALUES ($1, $2, $3, $4, $5, $6::text, CASE WHEN $6::text = 'PENDING' THEN now() END)`,
+      [id, level.level, level.key, a[level.column] ?? null, a[`${level.role}_name`] ?? null, stage.initial],
     );
+    if (stage.initial === 'PENDING') pending.push([level, a[level.column]]);
   }
+  const workflow = { key: plan.key, stages: plan.stages.map((s) => ({ key: s.key, initial: s.initial, ...(s.emergencyApprover ? { emergencyApprover: true } : {}) })) };
   const { rows: [outpass] } = await db.query(
-    `UPDATE outpass_requests SET status = 'PENDING_MENTOR', current_approval_level = 1, outpass_number = $2, submitted_at = now(), declaration_accepted_at = now(),
-            department_id = $3, school_id = $4, hostel_id = $5, block_id = $6, room_id = $7, mentor_id = $8, hod_id = $9, dean_id = $10, warden_id = $11, snapshot = $12
+    `UPDATE outpass_requests SET status = $13, current_approval_level = 1, outpass_number = $2, submitted_at = now(), declaration_accepted_at = now(),
+            department_id = $3, school_id = $4, hostel_id = $5, block_id = $6, room_id = $7, mentor_id = $8, hod_id = $9, dean_id = $10, warden_id = $11, snapshot = $12,
+            ad_id = $14, day_type = $15, calendar_rule = $16, workflow = $17, workflow_version = $18
       WHERE id = $1 RETURNING *`,
-    [id, number, a.department_id, a.school_id, a.hostel_id, a.block_id, a.room_id, a.mentor_id, a.hod_id, a.dean_id, a.warden_id, JSON.stringify(snapshot)],
+    [id, number, a.department_id, a.school_id, a.hostel_id, a.block_id, a.room_id, a.mentor_id, a.hod_id, a.dean_id, a.warden_id, JSON.stringify(snapshot),
+      plan.firstStatus, a.ad_id, calendar.dayType, JSON.stringify(calendar.rule), JSON.stringify(workflow), policy.id],
   );
-  await notify.awaitingApproval(db, outpass, LEVELS[0], a.mentor_id);
-  await audit(db, actor, 'outpass.submitted', { outpassId: id, number, mentor: a.mentor_name, hod: a.hod_name, dean: a.dean_name, warden: a.warden_name });
+  for (const [level, approverId] of pending) await notify.awaitingApproval(db, outpass, level, approverId);
+  await audit(db, actor, 'outpass.submitted', { outpassId: id, number, workflow: plan.key, dayType: calendar.dayType, rule: calendar.rule.name, requestType: outpass.request_type });
+}
+
+/** The day type of a departure date and the stages a request would pass, for the form. */
+export async function previewWorkflow({ date, requestType }) {
+  const [calendar, policy] = await Promise.all([dayTypeOf(date), currentPolicy()]);
+  const plan = buildWorkflow({ requestType, dayType: calendar.dayType, emergencyRoles: policy.emergency_approver_roles });
+  return {
+    date, dayType: calendar.dayType, dayTypeLabel: DAY_TYPES[calendar.dayType], rule: calendar.rule, workflow: plan.key,
+    stages: plan.stages.map((s) => ({ key: s.key, label: levelForKey(s.key).label, state: s.initial, emergencyApprover: Boolean(s.emergencyApprover) })),
+  };
 }
 
 /** Drafts were never sent to anyone, so they can be deleted. */

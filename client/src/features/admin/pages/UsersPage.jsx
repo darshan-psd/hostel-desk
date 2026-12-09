@@ -25,7 +25,7 @@ import { useLookups } from '../hooks/useLookups.js';
 import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
 
 const PAGE_SIZE = DEFAULT_PAGE_SIZE;
-const ROLE_TONES = { admin: 'indigo', warden: 'violet', estate_manager: 'teal', supervisor: 'blue', mentor: 'cyan', hod: 'orange', dean: 'rose' };
+const ROLE_TONES = { admin: 'indigo', warden: 'violet', estate_manager: 'teal', supervisor: 'blue', mentor: 'cyan', hod: 'orange', ad: 'amber', dean: 'rose' };
 
 const scopeText = (user) => {
   const hostels = user.hostelScopes?.map((scope) => (scope.blockName ? `${scope.hostelCode} · ${scope.blockName}` : scope.hostelCode)) ?? [];
@@ -37,7 +37,7 @@ const scopeText = (user) => {
   return user.role === 'warden' ? 'No hostel assigned' : 'Directly assigned complaints';
 };
 
-const PLURAL = { mentor: 'Mentors', hod: 'Heads of Department', dean: 'Deans', warden: 'Hostel Wardens' };
+const PLURAL = { mentor: 'Mentors', hod: 'Heads of Department', ad: 'ADs (Associate Deans)', dean: 'Deans', warden: 'Hostel Wardens' };
 
 /** Management accounts with their scopes. `role` limits the page to one kind of account. */
 export default function UsersPage({ role }) {

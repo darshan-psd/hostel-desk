@@ -25,11 +25,14 @@ import { getErrorMessage } from '@/utils/errors.js';
 import { YEARS, when, toOptions } from '../outpassMeta.js';
 import Schools from './Schools.jsx';
 
-const TABS = [{ value: 'mentor', label: 'Mentors' }, { value: 'hod', label: 'Heads of Department' }, { value: 'dean', label: 'Deans' }, { value: 'schools', label: 'Schools' }];
-const WHO = { mentor: 'Mentor', hod: 'Head of Department', dean: 'Dean' };
+const TABS = [{ value: 'mentor', label: 'Mentors' }, { value: 'hod', label: 'Heads of Department' }, { value: 'ad', label: 'ADs' }, { value: 'dean', label: 'Deans' }, { value: 'schools', label: 'Schools' }];
+const WHO = { mentor: 'Mentor', hod: 'Head of Department', ad: 'AD', dean: 'Dean' };
+/** ADs and deans cover a school or the whole university. */
+const bySchool = (role) => role === 'dean' || role === 'ad';
 const HINT = {
   mentor: 'A mentor looks after a class, or single students. A single student’s own mentor comes before the class mentor, and a section before the whole year.',
   hod: 'One Head of Department for each academic department.',
+  ad: 'One AD for each school. A university-wide AD covers departments whose school has none.',
   dean: 'One Dean for each school. A university-wide Dean covers departments whose school has none.',
 };
 
@@ -44,12 +47,12 @@ function AssignmentDialog({ role, assignment, faculty, schools, onClose, onSaved
       title={editing ? `Change the ${WHO[role]}` : `Assign a ${WHO[role]}`}
       description={editing ? assignment.target : HINT[role]}
       submitLabel="Save"
-      initialValues={{ facultyId: '', scope: role === 'dean' ? 'school' : 'class', departmentId: '', academicYear: '', section: '', schoolId: '', registerNumber: '', transferPending: true }}
+      initialValues={{ facultyId: '', scope: bySchool(role) ? 'school' : 'class', departmentId: '', academicYear: '', section: '', schoolId: '', registerNumber: '', transferPending: true }}
       validate={(values) => {
         const errors = {};
         if (!values.facultyId) errors.facultyId = 'Choose a person';
         if (editing) return errors;
-        if (role === 'dean' && values.scope === 'school' && !values.schoolId) errors.schoolId = 'Choose a school';
+        if (bySchool(role) && values.scope === 'school' && !values.schoolId) errors.schoolId = 'Choose a school';
         if (role === 'hod' && !values.departmentId) errors.departmentId = 'Choose a department';
         if (role === 'mentor' && values.scope === 'student' && !values.registerNumber.trim()) errors.registerNumber = 'Enter the roll number';
         if (role === 'mentor' && values.scope === 'class' && !values.departmentId) errors.departmentId = 'Choose a department';
@@ -58,7 +61,7 @@ function AssignmentDialog({ role, assignment, faculty, schools, onClose, onSaved
       }}
       onSubmit={async (values) => {
         const base = { facultyId: Number(values.facultyId), transferPending: values.transferPending };
-        const target = role === 'dean' ? (values.scope === 'school' ? { schoolId: Number(values.schoolId) } : {})
+        const target = bySchool(role) ? (values.scope === 'school' ? { schoolId: Number(values.schoolId) } : {})
           : role === 'hod' ? { departmentId: Number(values.departmentId) }
             : values.scope === 'student' ? { registerNumber: values.registerNumber.trim() }
               : { departmentId: Number(values.departmentId), academicYear: Number(values.academicYear), section: values.section.trim() || null };
@@ -76,10 +79,10 @@ function AssignmentDialog({ role, assignment, faculty, schools, onClose, onSaved
           {!editing && role !== 'hod' && (
             <FormField label="Responsible for" htmlFor="as-scope">
               <Select id="as-scope" value={values.scope} onChange={set('scope')}
-                options={role === 'dean' ? [{ value: 'school', label: 'One school' }, { value: 'university', label: 'The whole university' }] : [{ value: 'class', label: 'A class' }, { value: 'student', label: 'One student' }]} />
+                options={bySchool(role) ? [{ value: 'school', label: 'One school' }, { value: 'university', label: 'The whole university' }] : [{ value: 'class', label: 'A class' }, { value: 'student', label: 'One student' }]} />
             </FormField>
           )}
-          {!editing && role === 'dean' && values.scope === 'school' && (
+          {!editing && bySchool(role) && values.scope === 'school' && (
             <FormField label="School" htmlFor="as-school" required error={errors.schoolId}><Select id="as-school" value={values.schoolId} onChange={set('schoolId')} placeholder="Choose a school" options={toOptions(schools?.schools)} /></FormField>
           )}
           {!editing && (role === 'hod' || (role === 'mentor' && values.scope === 'class')) && (
@@ -167,7 +170,7 @@ export default function AssignmentsPage() {
   const current = TABS.some((item) => item.value === tab) ? tab : 'mentor';
   return (
     <>
-      <PageHeader title="Faculty Assignments" description="Every student needs a Mentor, a Head of Department, a Dean and a Hostel Warden. Wardens are assigned to hostels under Hostel Wardens." actions={<Button variant="secondary" to="/admin/outpass-students">Students with missing approvers</Button>} />
+      <PageHeader title="Faculty Assignments" description="Every student needs a Mentor, a Head of Department, an AD, a Dean and a Hostel Warden. Wardens are assigned to hostels under Hostel Wardens." actions={<Button variant="secondary" to="/admin/outpass-students">Students with missing approvers</Button>} />
       <Tabs className="mb-6" tabs={TABS} value={current} onChange={(value) => state.update({ tab: value, search: '', facultyId: '', ended: '' })} ariaLabel="Assignments" />
       {current === 'schools' ? <Schools /> : <AssignmentList key={current} role={current} state={state} />}
     </>

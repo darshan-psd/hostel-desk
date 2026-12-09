@@ -31,7 +31,8 @@ export async function summary(viewer, query = {}) {
   const status = (value) => `count(*) FILTER (WHERE o.status = '${value}')`;
   const { rows: [row] } = await pool.query(
     `SELECT ${tally(viewer)}, count(*) FILTER (WHERE o.document_status = 'GENERATED') AS generated,
-            ${status('PENDING_MENTOR')} AS pending_mentor, ${status('PENDING_HOD')} AS pending_hod, ${status('PENDING_DEAN')} AS pending_dean, ${status('PENDING_WARDEN')} AS pending_warden,
+            ${status('PENDING_MENTOR')} AS pending_mentor, ${status('PENDING_HOD')} AS pending_hod, ${status('PENDING_AD')} AS pending_ad, ${status('PENDING_DEAN')} AS pending_dean, ${status('PENDING_EMERGENCY_APPROVAL')} AS pending_emergency, ${status('PENDING_WARDEN')} AS pending_warden,
+            count(*) FILTER (WHERE o.request_type = 'EMERGENCY') AS emergency, count(*) FILTER (WHERE o.day_type = 'HOLIDAY') AS holiday, count(*) FILTER (WHERE o.day_type = 'WORKING_DAY') AS working,
             ${status('CANCELLED')} AS cancelled, ${status('EXPIRED')} AS expired, ${status('REVOKED')} AS revoked,
             count(*) FILTER (WHERE EXISTS (SELECT 1 FROM outpass_notifications x WHERE x.outpass_id = o.id AND ${IS_WARDEN_NOTICE})) AS warden_notified
             ${levelForRole(viewer.role) ? `, count(*) FILTER (WHERE ${viewSql(viewer, 'forwarded')}) AS forwarded, ${hours('mine.action_at - mine.received_at')} AS own_hours` : ''}
@@ -40,7 +41,8 @@ export async function summary(viewer, query = {}) {
   );
   return {
     total: row.total, pending: row.pending, approved: row.approved, rejected: row.rejected, generated: row.generated,
-    pendingMentor: row.pending_mentor, pendingHod: row.pending_hod, pendingDean: row.pending_dean, pendingWarden: row.pending_warden,
+    pendingMentor: row.pending_mentor, pendingHod: row.pending_hod, pendingAd: row.pending_ad, pendingDean: row.pending_dean, pendingEmergency: row.pending_emergency, pendingWarden: row.pending_warden,
+    emergency: row.emergency, holiday: row.holiday, working: row.working,
     cancelled: row.cancelled, expired: row.expired, revoked: row.revoked, wardenNotified: row.warden_notified,
     forwarded: row.forwarded ?? null, avgHours: row.avg_hours, avgDecisionHours: row.own_hours ?? null,
   };
@@ -124,7 +126,7 @@ export async function listDepartments(viewer) {
        LEFT JOIN LATERAL (
          SELECT count(*) AS total, count(*) FILTER (WHERE a.status = 'PENDING') AS pending, count(*) FILTER (WHERE a.status = 'APPROVED') AS approved,
                 count(*) FILTER (WHERE a.status = 'REJECTED') AS rejected
-           FROM outpass_requests o JOIN outpass_approvals a ON a.outpass_id = o.id AND a.approval_level = 3 AND a.received_at IS NOT NULL
+           FROM outpass_requests o JOIN outpass_approvals a ON a.outpass_id = o.id AND a.approval_level = 4 AND a.received_at IS NOT NULL
           WHERE o.department_id = ad.id ${viewer.role === ROLES.DEAN ? `AND a.approver_id = ${add(viewer.id)}` : ''}) x ON TRUE
       WHERE ad.deleted_at IS NULL ${viewer.role === ROLES.DEAN ? `AND ${dean} = ${add(viewer.id)}` : ''} ORDER BY sc.name NULLS LAST, ad.name`,
     params,

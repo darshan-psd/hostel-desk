@@ -46,17 +46,17 @@ export async function activeWardens(db, outpass) {
 }
 
 export function awaitingApproval(db, outpass, level, approverId) {
-  const previous = level.level === 1 ? '' : ` Approved so far by: ${LEVELS.slice(0, level.level - 1).map((l) => l.label).join(', ')}.`;
+  const emergency = outpass.request_type === 'EMERGENCY';
+  const previous = level.level === 1 || emergency ? '' : ` Approved so far by: ${LEVELS.slice(0, level.level - 1).map((l) => l.label).join(', ')}${outpass.day_type === 'HOLIDAY' ? ' (Dean not required on a holiday)' : ''}.`;
   return send(db, outpass, [{ userId: approverId, role: level.role }], {
     type: 'outpass.awaiting_approval',
     key: `awaiting:${level.level}`,
-    title: `Outpass ${outpass.outpass_number} needs your approval`,
+    title: `${emergency ? 'EMERGENCY: ' : ''}Outpass ${outpass.outpass_number} needs your approval`,
     message: `${who(outpass)} has applied for a ${outpass.snapshot.typeName}, ${formatInstitutionDateTime(outpass.requested_exit_at)} to ${formatInstitutionDateTime(outpass.requested_return_at)}.${previous}`,
   });
 }
 
-export function stageApproved(db, outpass, level) {
-  const next = LEVELS[level.level];
+export function stageApproved(db, outpass, level, next) {
   return send(db, outpass, student(outpass), {
     type: 'outpass.progress',
     key: `progress:${level.level}`,
@@ -73,12 +73,13 @@ export function rejected(db, outpass, level, remarks) {
   });
 }
 
-/** The Hostel Warden's final approval: the student may now generate the outpass. */
-export function finallyApproved(db, outpass) {
+/** The Hostel Warden's final approval: the student may now generate the outpass. Names only the stages that approved. */
+export function finallyApproved(db, outpass, approvals) {
+  const approvedBy = [...approvals.filter((a) => a.status === 'APPROVED').map((a) => a.approver_role), 'WARDEN'];
   return send(db, outpass, student(outpass), {
     type: 'outpass.approved',
     title: `Outpass ${outpass.outpass_number} approved`,
-    message: `Your outpass has been approved by your ${LEVELS.map((l) => l.label).join(', ')}. You can now generate and download your official outpass.`,
+    message: `Your outpass has been approved by your ${LEVELS.filter((l) => approvedBy.includes(l.key)).map((l) => l.label).join(', ')}. You can now generate and download your official outpass.`,
   });
 }
 

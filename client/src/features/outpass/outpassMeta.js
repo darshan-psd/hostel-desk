@@ -7,11 +7,14 @@ export const OUTPASS_STATUS = Object.freeze({
   DRAFT: { label: 'Draft', tone: 'gray' },
   PENDING_MENTOR: { label: 'Pending Mentor', tone: 'amber' },
   PENDING_HOD: { label: 'Pending HOD', tone: 'orange' },
+  PENDING_AD: { label: 'Pending AD', tone: 'cyan' },
   PENDING_DEAN: { label: 'Pending Dean', tone: 'violet' },
+  PENDING_EMERGENCY_APPROVAL: { label: 'Emergency: awaiting authorization', tone: 'rose' },
   PENDING_WARDEN: { label: 'Pending Warden', tone: 'blue' },
   APPROVED: { label: 'Approved', tone: 'green' },
   REJECTED_BY_MENTOR: { label: 'Rejected by Mentor', tone: 'red' },
   REJECTED_BY_HOD: { label: 'Rejected by HOD', tone: 'red' },
+  REJECTED_BY_AD: { label: 'Rejected by AD', tone: 'red' },
   REJECTED_BY_DEAN: { label: 'Rejected by Dean', tone: 'red' },
   REJECTED_BY_WARDEN: { label: 'Rejected by Warden', tone: 'red' },
   CANCELLED: { label: 'Cancelled', tone: 'gray' },
@@ -23,6 +26,9 @@ export const APPROVAL_STATUS = Object.freeze({
   APPROVED: { label: 'Approved', tone: 'green' },
   REJECTED: { label: 'Rejected', tone: 'red' },
   CLOSED: { label: 'Not needed', tone: 'gray' },
+  WAITING: { label: 'Awaiting previous approval', tone: 'gray' },
+  SKIPPED_BY_POLICY: { label: 'Skipped by policy', tone: 'slate' },
+  BYPASSED_WITH_AUTHORIZATION: { label: 'Bypassed with authorization', tone: 'rose' },
 });
 /** Delivery of the legacy "warden informed" notification (outpasses approved before the warden stage). */
 export const NOTICE_STATUS = Object.freeze({
@@ -37,11 +43,15 @@ export const EMAIL_STATUS = Object.freeze({ pending: 'Email queued', sent: 'Emai
 
 /** Approval stages in order; `next` is who an approval goes to. */
 export const STAGES = Object.freeze([
-  { level: 1, role: ROLES.MENTOR, label: 'Mentor', next: 'HOD', status: 'PENDING_MENTOR' },
-  { level: 2, role: ROLES.HOD, label: 'HOD', next: 'Dean', status: 'PENDING_HOD' },
-  { level: 3, role: ROLES.DEAN, label: 'Dean', next: 'Hostel Warden', status: 'PENDING_DEAN' },
-  { level: 4, role: ROLES.WARDEN, label: 'Hostel Warden', next: null, status: 'PENDING_WARDEN' },
+  { level: 1, key: 'MENTOR', role: ROLES.MENTOR, label: 'Mentor', status: 'PENDING_MENTOR' },
+  { level: 2, key: 'HOD', role: ROLES.HOD, label: 'HOD', status: 'PENDING_HOD' },
+  { level: 3, key: 'AD', role: ROLES.AD, label: 'AD', status: 'PENDING_AD' },
+  { level: 4, key: 'DEAN', role: ROLES.DEAN, label: 'Dean', status: 'PENDING_DEAN' },
+  { level: 5, key: 'WARDEN', role: ROLES.WARDEN, label: 'Hostel Warden', status: 'PENDING_WARDEN' },
 ]);
+export const DAY_TYPE = Object.freeze({ WORKING_DAY: { label: 'Working day', tone: 'blue' }, HOLIDAY: { label: 'Holiday', tone: 'amber' } });
+/** The approve button's words; the server says where an approval goes next (it depends on the day type and emergency). */
+export const approveLabel = (outpass) => (outpass.status === 'PENDING_EMERGENCY_APPROVAL' ? 'Authorize Emergency' : outpass.nextStage ? `Approve & Forward to ${outpass.nextStage}` : 'Final Approve');
 export const stageOf = (role) => STAGES.find((stage) => stage.role === role);
 
 export const YEARS = [1, 2, 3, 4, 5, 6].map((value) => ({ value: String(value), label: `Year ${value}` }));

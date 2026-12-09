@@ -207,7 +207,8 @@ export async function seedDemo(client, { log, demoPassword }) {
       for (const name of new Set(STUDENT_REGISTRY.map((entry) => entry.department))) {
         await client.query('UPDATE academic_departments SET school_id = $1 WHERE id = $2 AND school_id IS NULL', [schoolId, await academicId(name)]);
       }
-      await client.query('INSERT INTO dean_assignments (dean_id, school_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [userId, schoolId]);
+      const table = person.role === 'ad' ? 'ad_assignments (ad_id' : 'dean_assignments (dean_id';
+      await client.query(`INSERT INTO ${table}, school_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [userId, schoolId]);
     }
     accounts.push({ role: person.role, login: person.code, password: demoPassword, name: `${person.fullName} (${person.designation})` });
   }

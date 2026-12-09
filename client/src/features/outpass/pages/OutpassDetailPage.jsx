@@ -19,8 +19,8 @@ import { formatAcademicYear } from '@/utils/format.js';
 import AdminActions from '../components/AdminActions.jsx';
 import DecisionDialog from '../components/DecisionDialog.jsx';
 import DocumentActions from '../components/DocumentActions.jsx';
-import { OutpassStatus, OutpassTimeline } from '../components/OutpassUI.jsx';
-import { useOutpassPortal, when } from '../outpassMeta.js';
+import { OutpassStatus, OutpassTimeline, RequestKind } from '../components/OutpassUI.jsx';
+import { DAY_TYPE, approveLabel, useOutpassPortal, when } from '../outpassMeta.js';
 
 const NOTES = {
   APPROVED: ['success', 'Approved by the Mentor, HOD, Dean and Hostel Warden.'],
@@ -32,7 +32,7 @@ const NOTES = {
 /** One application: the request, the progress, and the actions the signed-in role has. */
 export default function OutpassDetailPage() {
   const { id } = useParams();
-  const { api, base, role, stage } = useOutpassPortal();
+  const { api, base, role } = useOutpassPortal();
   const toast = useToast();
   const loaded = useAsync((signal) => api.get(id, { signal }), [api, id]);
   const [changed, setChanged] = useState(null);
@@ -78,7 +78,7 @@ export default function OutpassDetailPage() {
           <div className="flex flex-wrap items-start gap-2">
             {can.decide && (
               <>
-                <Button variant="success" leftIcon={Check} onClick={() => setDialog('approve')}>{stage.next ? `Approve & Forward to ${stage.next}` : 'Final Approve'}</Button>
+                <Button variant="success" leftIcon={Check} onClick={() => setDialog('approve')}>{approveLabel(outpass)}</Button>
                 <Button variant="danger" leftIcon={X} onClick={() => setDialog('reject')}>Reject Application</Button>
               </>
             )}
@@ -108,6 +108,13 @@ export default function OutpassDetailPage() {
                 { label: 'Destination', value: outpass.destination },
                 { label: 'Emergency contact', value: outpass.emergencyContact },
                 { label: 'Reason', value: <span className="whitespace-pre-wrap">{outpass.reason}</span>, span: 2 },
+                { label: 'Request type', value: <RequestKind outpass={outpass} /> },
+                { label: 'Calendar rule', value: outpass.dayType ? `${DAY_TYPE[outpass.dayType]?.label} · ${outpass.calendarRule?.name ?? 'Default'}` : null },
+                ...(outpass.emergencyReason ? [{ label: 'Emergency reason', value: <span className="whitespace-pre-wrap">{outpass.emergencyReason}</span>, span: 2 }] : []),
+                ...(outpass.emergencyContacts?.length ? [{ label: 'Contact the emergency approvers', span: 2, value: (
+                  <ul className="space-y-1">{outpass.emergencyContacts.map((c) => (
+                    <li key={c.role}>{c.label}: {c.name}{c.mobile && <> · <a className="text-brand-600 underline" href={`tel:${c.mobile}`}>{c.mobile}</a></>}{c.email && <> · <a className="text-brand-600 underline" href={`mailto:${c.email}`}>{c.email}</a></>}</li>
+                  ))}</ul>) }] : []),
               ]} />
             </CardBody>
           </Card>

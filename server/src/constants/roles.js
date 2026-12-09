@@ -13,6 +13,7 @@ export const ROLES = Object.freeze({
   // Outpass approvers (DSU GatePass). They have no access to complaints.
   MENTOR: 'mentor', // assigned students
   HOD: 'hod', // assigned departments
+  AD: 'ad', // Associate Dean: assigned schools, or the whole university
   DEAN: 'dean', // assigned schools, or the whole university
 });
 
@@ -22,7 +23,7 @@ export const ALL_ROLES = Object.freeze(Object.values(ROLES));
 export const MANAGEMENT_ROLES = Object.freeze([ROLES.WARDEN, ROLES.ESTATE_MANAGER, ROLES.SUPERVISOR]);
 
 /** Outpass approvers, in approval order. Also stored in management_staff, but never part of the complaint console. */
-export const ACADEMIC_ROLES = Object.freeze([ROLES.MENTOR, ROLES.HOD, ROLES.DEAN]);
+export const ACADEMIC_ROLES = Object.freeze([ROLES.MENTOR, ROLES.HOD, ROLES.AD, ROLES.DEAN]);
 
 /** Roles that can use the shared management console (/api/manage). */
 export const CONSOLE_ROLES = Object.freeze([ROLES.ADMIN, ...MANAGEMENT_ROLES]);
@@ -36,6 +37,7 @@ export const ROLE_LABELS = Object.freeze({
   student: 'Student',
   mentor: 'Mentor',
   hod: 'Head of Department',
+  ad: 'AD (Associate Dean)',
   dean: 'Dean',
   system: 'System',
 });

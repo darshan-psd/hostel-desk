@@ -50,6 +50,7 @@ export async function saveSchool(actor, id, input) {
       await db.query('UPDATE academic_departments SET school_id = NULL WHERE school_id = $1 AND id <> ALL($2::int[])', [row.id, input.departmentIds]);
       await db.query('UPDATE academic_departments SET school_id = $1 WHERE id = ANY($2::int[])', [row.id, input.departmentIds]);
       moved = await transferPending(db, actor, LEVELS[2]);
+      moved += await transferPending(db, actor, LEVELS[3]);
     }
     await auditConfig(db, actor, id ? 'school.updated' : 'school.created', {
       entityType: 'school', entityId: row.id, entityLabel: row.name, previous: before && { name: before.name, code: before.code }, next: { name: row.name, code: row.code, departmentIds: input.departmentIds },
@@ -62,8 +63,8 @@ export async function deleteSchool(actor, id) {
   await withTransaction(async (db) => {
     const { rows } = await db.query('SELECT * FROM schools WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id]);
     if (!rows[0]) throw ApiError.notFound('School not found.', 'SCHOOL_NOT_FOUND');
-    const { rowCount } = await db.query('SELECT 1 FROM academic_departments WHERE school_id = $1 AND deleted_at IS NULL UNION ALL SELECT 1 FROM dean_assignments WHERE school_id = $1 AND ended_at IS NULL', [id]);
-    if (rowCount) throw ApiError.conflict('Move the departments and end the dean assignment of this school first.', 'SCHOOL_IN_USE');
+    const { rowCount } = await db.query('SELECT 1 FROM academic_departments WHERE school_id = $1 AND deleted_at IS NULL UNION ALL SELECT 1 FROM dean_assignments WHERE school_id = $1 AND ended_at IS NULL UNION ALL SELECT 1 FROM ad_assignments WHERE school_id = $1 AND ended_at IS NULL', [id]);
+    if (rowCount) throw ApiError.conflict('Move the departments and end the dean and AD assignments of this school first.', 'SCHOOL_IN_USE');
     await db.query('UPDATE schools SET deleted_at = now(), is_active = FALSE WHERE id = $1', [id]);
     await auditConfig(db, actor, 'school.deleted', { entityType: 'school', entityId: id, entityLabel: rows[0].name });
   });
@@ -71,7 +72,7 @@ export async function deleteSchool(actor, id) {
 
 // ─── Mentor / HOD / Dean assignments ────────────────────────────────────────
 
-const TABLES = { mentor: 'mentor_assignments', hod: 'hod_assignments', dean: 'dean_assignments' };
+const TABLES = { mentor: 'mentor_assignments', hod: 'hod_assignments', ad: 'ad_assignments', dean: 'dean_assignments' };
 const TARGET_LABEL = `CASE WHEN a.student_id IS NOT NULL THEN su.full_name || ' (' || s.register_number || ')'
   WHEN a.registry_id IS NOT NULL THEN sr.full_name || ' (' || sr.register_number || ')'
   ELSE ad.name || ', year ' || a.academic_year || COALESCE(', section ' || a.section, ', all sections') END`;
@@ -80,6 +81,8 @@ const LIST_SQL = {
              FROM mentor_assignments a LEFT JOIN students s ON s.user_id = a.student_id LEFT JOIN users su ON su.id = a.student_id
              LEFT JOIN student_registry sr ON sr.id = a.registry_id LEFT JOIN academic_departments ad ON ad.id = a.department_id`,
   hod: `SELECT a.*, a.hod_id AS faculty_id, ad.name AS target, 'department' AS kind FROM hod_assignments a JOIN academic_departments ad ON ad.id = a.department_id`,
+  ad: `SELECT a.*, a.ad_id AS faculty_id, COALESCE(sc.name, 'University-wide') AS target, CASE WHEN a.school_id IS NULL THEN 'university' ELSE 'school' END AS kind
+         FROM ad_assignments a LEFT JOIN schools sc ON sc.id = a.school_id`,
   dean: `SELECT a.*, a.dean_id AS faculty_id, COALESCE(sc.name, 'University-wide') AS target, CASE WHEN a.school_id IS NULL THEN 'university' ELSE 'school' END AS kind
            FROM dean_assignments a LEFT JOIN schools sc ON sc.id = a.school_id`,
 };
@@ -119,7 +122,7 @@ async function targetOf(db, role, input) {
     await department();
     return { department_id: input.departmentId };
   }
-  if (role === ROLES.DEAN) {
+  if (role === ROLES.DEAN || role === ROLES.AD) {
     if (input.schoolId) await exists('SELECT 1 FROM schools WHERE id = $1 AND deleted_at IS NULL', input.schoolId, 'schoolId', 'Choose a school');
     return { school_id: input.schoolId ?? null };
   }
@@ -183,7 +186,7 @@ async function activeAssignment(db, role, id) {
 export const changeAssignment = (actor, role, id, { facultyId, transferPending: transfer }) =>
   withTransaction(async (db) => {
     const row = await activeAssignment(db, role, id);
-    const keys = { mentor: ['registry_id', 'student_id', 'department_id', 'academic_year', 'section'], hod: ['department_id'], dean: ['school_id'] }[role];
+    const keys = { mentor: ['registry_id', 'student_id', 'department_id', 'academic_year', 'section'], hod: ['department_id'], ad: ['school_id'], dean: ['school_id'] }[role];
     return assignTarget(db, actor, role, facultyId, Object.fromEntries(keys.map((key) => [key, row[key]])), { transfer });
   });
 
@@ -236,7 +239,7 @@ export async function saveType(actor, id, input) {
 
 const policyDto = (p) => ({
   maxDurationHours: p.max_duration_hours, minNoticeHours: p.min_notice_hours, maxAdvanceDays: p.max_advance_days, maxPendingRequests: p.max_pending_requests,
-  maxAttachments: p.max_attachments, notifyWardenOnGeneration: p.notify_warden_on_generation, declaration: p.declaration,
+  maxAttachments: p.max_attachments, notifyWardenOnGeneration: p.notify_warden_on_generation, declaration: p.declaration, emergencyApproverRoles: p.emergency_approver_roles,
 });
 export const getPolicy = async () => {
   const policy = await currentPolicy();
@@ -250,9 +253,9 @@ export async function savePolicy(actor, input) {
     const next = { ...policyDto(before), ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)) };
     await db.query('UPDATE outpass_policies SET is_current = FALSE WHERE id = $1', [before.id]);
     const { rows: [row] } = await db.query(
-      `INSERT INTO outpass_policies (max_duration_hours, min_notice_hours, max_advance_days, max_pending_requests, max_attachments, notify_warden_on_generation, declaration, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-      [next.maxDurationHours, next.minNoticeHours, next.maxAdvanceDays, next.maxPendingRequests, next.maxAttachments, next.notifyWardenOnGeneration, next.declaration, actor.id],
+      `INSERT INTO outpass_policies (max_duration_hours, min_notice_hours, max_advance_days, max_pending_requests, max_attachments, notify_warden_on_generation, declaration, created_by, emergency_approver_roles)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+      [next.maxDurationHours, next.minNoticeHours, next.maxAdvanceDays, next.maxPendingRequests, next.maxAttachments, next.notifyWardenOnGeneration, next.declaration, actor.id, next.emergencyApproverRoles],
     );
     await auditConfig(db, actor, 'outpass_policy.updated', { entityType: 'outpass_policy', entityId: row.id, entityLabel: 'Outpass policy', previous: policyDto(before), next });
   });

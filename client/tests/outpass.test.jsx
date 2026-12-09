@@ -14,12 +14,12 @@ import ApplyOutpassPage from '@/features/outpass/pages/ApplyOutpassPage.jsx';
 import OutpassDetailPage from '@/features/outpass/pages/OutpassDetailPage.jsx';
 import { router } from '@/routes/router.jsx';
 
-const mocks = vi.hoisted(() => ({ role: 'student', get: vi.fn(), approve: vi.fn(), reject: vi.fn(), options: vi.fn(), save: vi.fn() }));
+const mocks = vi.hoisted(() => ({ role: 'student', get: vi.fn(), approve: vi.fn(), reject: vi.fn(), options: vi.fn(), save: vi.fn(), preview: vi.fn() }));
 vi.mock('@/hooks/useAuth.js', () => ({ useAuth: () => ({ user: { id: 1, role: mocks.role, fullName: 'Test User' } }) }));
 vi.mock('@/api/outpass.api.js', async (original) => {
   const actual = await original();
   const portal = { get: mocks.get, approve: mocks.approve, reject: mocks.reject };
-  return { ...actual, outpassApiFor: () => portal, outpassApi: { options: mocks.options, save: mocks.save } };
+  return { ...actual, outpassApiFor: () => portal, outpassApi: { options: mocks.options, save: mocks.save }, workflowPreview: mocks.preview };
 });
 
 const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
@@ -75,9 +75,14 @@ describe('figures and times', () => {
 });
 
 describe('actions', () => {
-  it.each([['mentor', 'Approve & Forward to HOD'], ['hod', 'Approve & Forward to Dean'], ['dean', 'Approve & Forward to Hostel Warden'], ['warden', 'Final Approve']])('%s sees "%s"', async (role, label) => {
+  // The server names the next stage: it depends on the day type (holidays skip the Dean) and on emergencies.
+  it.each([
+    ['mentor', 'HOD', {}, 'Approve & Forward to HOD'], ['hod', 'AD', {}, 'Approve & Forward to AD'], ['ad', 'Dean', {}, 'Approve & Forward to Dean'],
+    ['ad', 'Hostel Warden', { dayType: 'HOLIDAY' }, 'Approve & Forward to Hostel Warden'], ['dean', 'Hostel Warden', {}, 'Approve & Forward to Hostel Warden'],
+    ['dean', 'Hostel Warden', { status: 'PENDING_EMERGENCY_APPROVAL', requestType: 'EMERGENCY' }, 'Authorize Emergency'], ['warden', null, {}, 'Final Approve'],
+  ])('%s (next: %s) sees the right action', async (role, nextStage, changes, label) => {
     mocks.role = role;
-    mocks.get.mockResolvedValue(outpass({ can: { decide: true } }));
+    mocks.get.mockResolvedValue(outpass({ nextStage, ...changes, can: { decide: true } }));
     show(<OutpassDetailPage />, '/x/7', '/x/:id');
     expect(await screen.findByRole('button', { name: label })).toBeTruthy();
   });
@@ -132,6 +137,7 @@ it('the timeline marks the warden step as information only', () => {
 });
 
 describe('application form', () => {
+  beforeEach(() => mocks.preview.mockResolvedValue({ dayType: 'WORKING_DAY', dayTypeLabel: 'Working day', rule: { name: 'Default: working day' }, stages: [] }));
   const options = (problems = []) => ({
     profile: { name: 'Arun Kumar', registerNumber: 'U23CS001' }, authorities: { mentor: 'M', hod: 'H', dean: 'D', warden: 'W' }, problems,
     types: [{ id: 1, name: 'Home Visit' }, { id: 2, name: 'Medical', requiresAttachment: true, requiresEmergencyContact: true }],
@@ -146,7 +152,7 @@ describe('application form', () => {
     await user.selectOptions(await screen.findByLabelText(/Outpass type/), '2');
     await user.click(screen.getByRole('button', { name: 'Submit application' }));
     expect(screen.getByText('This outpass type needs a supporting document')).toBeTruthy();
-    expect(screen.getByText('This outpass type needs an emergency contact')).toBeTruthy();
+    expect(screen.getByText('An emergency contact is required for this request')).toBeTruthy();
     expect(screen.getByText('Please confirm the declaration')).toBeTruthy();
     expect(mocks.save).not.toHaveBeenCalled();
 
@@ -158,6 +164,27 @@ describe('application form', () => {
     await user.click(screen.getByLabelText('I declare this is true.'));
     await user.click(screen.getByRole('button', { name: 'Submit application' }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(undefined, expect.objectContaining({ typeId: '1', exitAt: '2026-12-11T16:00', returnAt: '2026-12-13T18:00', submit: true, declaration: true }), []));
+  });
+
+  it('previews the route for the exit date and requires an emergency reason', async () => {
+    const user = userEvent.setup();
+    mocks.options.mockResolvedValue(options());
+    mocks.save.mockResolvedValue({ data: { id: 9 }, message: 'Submitted' });
+    mocks.preview.mockResolvedValue({
+      dayType: 'HOLIDAY', dayTypeLabel: 'Holiday', rule: { name: 'Sunday' },
+      stages: [{ key: 'MENTOR', label: 'Mentor', state: 'PENDING' }, { key: 'DEAN', label: 'Dean', state: 'SKIPPED_BY_POLICY' }],
+    });
+    show(<ApplyOutpassPage />, '/student/outpasses/new', '/student/outpasses/new');
+    expect(await screen.findByText('Choose the exit date to see who must approve.')).toBeTruthy();
+    await user.type(screen.getByLabelText(/Exit date/), '2026-12-13T16:00');
+    expect(await screen.findByText('Dean · Skipped by policy')).toBeTruthy();
+    expect(mocks.preview).toHaveBeenLastCalledWith('2026-12-13', 'NORMAL', expect.anything());
+
+    await user.selectOptions(screen.getByLabelText(/Request type/), 'EMERGENCY');
+    await waitFor(() => expect(mocks.preview).toHaveBeenLastCalledWith('2026-12-13', 'EMERGENCY', expect.anything()));
+    await user.click(screen.getByRole('button', { name: 'Submit application' }));
+    expect(screen.getByText('Explain the emergency (at least 5 characters)')).toBeTruthy();
+    expect(mocks.save).not.toHaveBeenCalled();
   });
 
   it('a student without all approvers can save a draft but not submit', async () => {

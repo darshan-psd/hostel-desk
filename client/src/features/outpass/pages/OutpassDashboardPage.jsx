@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, Building2, CalendarClock, CircleCheckBig, CircleX, ClipboardCheck, ClipboardList, Clock, DoorOpen, FileCheck2, Forward, GraduationCap, Hourglass, Plus, TicketCheck, Timer, UsersRound,
+  BadgeCheck, Building2, CalendarClock, CircleCheckBig, CircleX, ClipboardCheck, ClipboardList, Clock, DoorOpen, FileCheck2, Forward, GraduationCap, Hourglass, Plus, Siren, Sun, Briefcase, TicketCheck, Timer, UsersRound,
 } from 'lucide-react';
 import StatCard from '@/components/dashboard/StatCard.jsx';
 import Button from '@/components/ui/Button.jsx';
@@ -14,13 +14,22 @@ import OutpassCharts from '../components/OutpassCharts.jsx';
 import OutpassTable from '../components/OutpassTable.jsx';
 import { useOutpassPortal, withQuery } from '../outpassMeta.js';
 
+/** Request mix of what reached the viewer: emergencies first, then holiday and working-day requests. */
+const kinds = (d, list) => [
+  ['Emergency requests', d.summary.emergency, Siren, 'red', withQuery(list, { view: 'emergency' }), 'High priority'],
+  ['Holiday requests', d.summary.holiday, Sun, 'orange', withQuery(list, { view: 'holiday' })],
+  ['Working-day requests', d.summary.working, Briefcase, 'blue', withQuery(list, { view: 'working' })],
+];
+
 /** Cards per role: [label, value, icon, tone, address of the list it counts, hint]. */
 const CARDS = {
   student: (d, list) => [
     ['Total applications', d.summary.total, TicketCheck, 'brand', withQuery(list, { view: 'submitted' })],
     ['Pending Mentor', d.summary.pendingMentor, Clock, 'amber', withQuery(list, { status: 'PENDING_MENTOR' })],
     ['Pending HOD', d.summary.pendingHod, Hourglass, 'orange', withQuery(list, { status: 'PENDING_HOD' })],
+    ['Pending AD', d.summary.pendingAd, Hourglass, 'violet', withQuery(list, { status: 'PENDING_AD' })],
     ['Pending Dean', d.summary.pendingDean, Hourglass, 'violet', withQuery(list, { status: 'PENDING_DEAN' })],
+    ['Pending emergency', d.summary.pendingEmergency, Siren, 'red', withQuery(list, { status: 'PENDING_EMERGENCY_APPROVAL' })],
     ['Pending Warden', d.summary.pendingWarden, Hourglass, 'blue', withQuery(list, { status: 'PENDING_WARDEN' })],
     ['Approved', d.summary.approved, CircleCheckBig, 'green', `${list}/approved`],
     ['Rejected', d.summary.rejected, CircleX, 'red', withQuery(list, { view: 'rejected' })],
@@ -32,13 +41,23 @@ const CARDS = {
     ['Approved', d.summary.approved, CircleCheckBig, 'green', `${list}/approved`],
     ['Rejected', d.summary.rejected, CircleX, 'red', `${list}/rejected`],
     ['Forwarded to HOD', d.summary.forwarded, Forward, 'violet', `${list}/forwarded`, 'Approved by you, still in approval'],
+    ...kinds(d, list),
   ],
   hod: (d, list, base) => [
     ['Department students', d.students, GraduationCap, 'brand', `${base}/students`],
     ['Pending HOD approvals', d.summary.pending, Clock, 'amber', `${list}/pending`],
     ['Approved', d.summary.approved, CircleCheckBig, 'green', `${list}/approved`],
     ['Rejected', d.summary.rejected, CircleX, 'red', `${list}/rejected`],
-    ['Forwarded to Dean', d.summary.forwarded, Forward, 'violet', `${list}/forwarded`, 'Approved by you, waiting for the Dean'],
+    ['Forwarded to AD', d.summary.forwarded, Forward, 'violet', `${list}/forwarded`, 'Approved by you, still in approval'],
+    ...kinds(d, list),
+  ],
+  ad: (d, list, base) => [
+    ['School students', d.students, GraduationCap, 'brand', `${base}/students`],
+    ['Pending AD approvals', d.summary.pending, Clock, 'amber', `${list}/pending`],
+    ['Approved', d.summary.approved, CircleCheckBig, 'green', `${list}/approved`],
+    ['Rejected', d.summary.rejected, CircleX, 'red', `${list}/rejected`],
+    ['Forwarded', d.summary.forwarded, Forward, 'violet', `${list}/forwarded`, 'To the Dean (working day) or the Warden (holiday)'],
+    ...kinds(d, list),
   ],
   dean: (d, list, base) => [
     ['Total students', d.students, GraduationCap, 'brand', `${base}/students`],
@@ -49,24 +68,27 @@ const CARDS = {
     ['Rejected', d.summary.rejected, CircleX, 'red', `${list}/rejected`],
     ['Average approval time', fmtHours(d.summary.avgHours), Timer, 'violet', undefined, 'Submission to final approval'],
     ['Total applications', d.summary.total, TicketCheck, 'brand', list, 'That reached you'],
+    ...kinds(d, list),
   ],
   warden: (d, list, base) => [
     ['Hostel students', d.students, UsersRound, 'brand', `${list}/students`],
-    ['Pending approvals', d.summary.pending, Clock, 'amber', `${list}/pending`, 'Approved by the Dean, waiting for you'],
+    ['Pending approvals', d.summary.pending, Clock, 'amber', `${list}/pending`, 'Approved earlier in the route, waiting for you'],
     ['Approved outpasses', d.summary.approved, CircleCheckBig, 'green', `${list}/approved`],
     ['Rejected outpasses', d.summary.rejected, CircleX, 'red', `${list}/rejected`, 'Rejected by you'],
     ['Currently valid', d.validNow, DoorOpen, 'teal', `${list}/valid`, 'Approved, return time not yet passed'],
     ['Upcoming exits', d.upcoming, CalendarClock, 'violet', withQuery(`${list}/approved`, { view: 'upcoming' })],
     ['Pending complaints', d.complaints?.pending, ClipboardList, 'orange', withQuery(`${base}/complaints`, { group: 'open' })],
     ['Resolved complaints', d.complaints?.resolved, ClipboardCheck, 'green', withQuery(`${base}/complaints`, { group: 'resolved' })],
+    ...kinds(d, list),
   ],
 };
 const INTRO = {
-  student: 'Apply for an outpass and follow it from your Mentor, HOD and Dean to your Hostel Warden.',
+  student: 'Apply for an outpass and follow it through its approval route to your Hostel Warden.',
   mentor: 'Outpass applications of the students assigned to you.',
   hod: 'Applications your department’s mentors have approved.',
-  dean: 'Applications approved by the Mentor and the HOD, waiting for your final decision.',
-  warden: 'Give the final approval to applications the Dean has approved, and oversee your hostels’ outpasses and complaints.',
+  ad: 'Applications approved by the Mentor and the HOD, and emergencies you are authorized to approve.',
+  dean: 'Working-day applications approved by the Mentor, HOD and AD, and emergencies you are authorized to approve.',
+  warden: 'Give the final approval to applications that completed their route, and oversee your hostels’ outpasses and complaints.',
 };
 const RECENT = { student: ['Recent applications', ''] };
 

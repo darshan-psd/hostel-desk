@@ -11,7 +11,7 @@ import { logger } from '../../utils/logger.js';
 import { formatInstitutionDateTime } from '../../utils/time.js';
 import { lockOutpass, notFound } from './outpass.approvals.js';
 import { audit } from './outpass.audit.js';
-import { FACULTY_LEVELS, LEVELS, STATUS_LABELS } from './outpass.constants.js';
+import { DONE_STAGE, FACULTY_LEVELS, LEVELS, STATUS_LABELS } from './outpass.constants.js';
 import * as notify from './outpass.notify.js';
 import { requireVisible } from './outpass.query.js';
 import { currentPolicy } from './outpass.student.service.js';
@@ -89,6 +89,7 @@ export function renderOutpassPdf(o, approvals, { reference, generatedAt, waterma
       ['Type', s.typeName], ['Destination', o.destination],
       ['Authorized exit', when(o.requested_exit_at)], ['Expected return', when(o.requested_return_at)],
       ['Submitted', when(o.submitted_at)], ['Final approval', when(o.final_approved_at)],
+      ['Request type', o.request_type === 'EMERGENCY' ? 'Emergency (high priority)' : 'Normal'], ['Day type', o.day_type === 'HOLIDAY' ? 'Holiday' : 'Working day'],
     ]);
     full('Reason', o.reason, 48);
 
@@ -101,7 +102,9 @@ export function renderOutpassPdf(o, approvals, { reference, generatedAt, waterma
     line(['Authority', 'Name', 'Decision', 'Date and time'], y, true);
     for (const a of approvals) {
       y += 20;
-      line([LEVELS[a.approval_level - 1].label, a.approver_name, 'Approved', when(a.action_at)], y);
+      // The actual workflow: a holiday's Dean is "not required", an emergency's other stages "bypassed", never "approved".
+      const decision = { APPROVED: 'Approved', SKIPPED_BY_POLICY: 'Not required (holiday)', BYPASSED_WITH_AUTHORIZATION: 'Bypassed (emergency)' }[a.status] ?? a.status;
+      line([LEVELS[a.approval_level - 1].label, a.status === 'SKIPPED_BY_POLICY' ? '-' : a.approver_name, decision, a.status === 'SKIPPED_BY_POLICY' ? '-' : when(a.action_at)], y);
       doc.moveTo(X, y + 20).lineTo(X + W, y + 20).lineWidth(0.5).strokeColor('#d0d5dd').stroke();
     }
     doc.y = y + 30;
@@ -114,7 +117,7 @@ export function renderOutpassPdf(o, approvals, { reference, generatedAt, waterma
     doc.font('Helvetica').fontSize(8).fillColor(MUTED)
       .text(`Document reference: ${reference}     Generated: ${when(generatedAt)}`, X, doc.y, { width: W })
       .moveDown(0.5)
-      .text(`This is a system-generated document issued by DSU GatePass after approval in the portal by the ${approvals.map((a) => LEVELS[a.approval_level - 1].label).join(', ')} named above. It carries no handwritten or digital signatures. ` +
+      .text(`This is a system-generated document issued by DSU GatePass after approval in the portal by the ${approvals.filter((a) => a.status === 'APPROVED').map((a) => LEVELS[a.approval_level - 1].label).join(', ')} named above. It carries no handwritten or digital signatures. ` +
         'It is valid only for the student and the period stated on it. The current status can be checked in the portal.', { width: W });
 
     if (watermark) {
@@ -147,7 +150,8 @@ export async function generateDocument(actor, id) {
       if (new Date(outpass.requested_return_at) <= new Date()) throw ApiError.conflict('The validity period of this outpass has ended.', 'OUTPASS_EXPIRED');
       const approvals = await approvalRows(db, id);
       // Four approvals; three for outpasses approved before the warden stage existed.
-      if (approvals.length < FACULTY_LEVELS.length || approvals.some((a) => a.status !== 'APPROVED')) {
+      if (approvals.length < FACULTY_LEVELS.length - 1 || approvals.some((a) => !DONE_STAGE.includes(a.status))
+          || (approvals.some((a) => a.approval_level === 5) && approvals.find((a) => a.approval_level === 5).status !== 'APPROVED')) {
         throw ApiError.conflict('The approvals are not complete.', 'OUTPASS_NOT_APPROVED');
       }
       if (existing && (await fileExists(existing.storage_key))) return { created: false };

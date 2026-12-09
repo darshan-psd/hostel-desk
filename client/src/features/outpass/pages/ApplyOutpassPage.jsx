@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { FileCheck2, Save, Send, Trash2, UserRound } from 'lucide-react';
-import { outpassApi, outpassApiFor } from '@/api/outpass.api.js';
+import { FileCheck2, Route, Save, Send, Trash2, UserRound } from 'lucide-react';
+import { outpassApi, outpassApiFor, workflowPreview } from '@/api/outpass.api.js';
+import Badge from '@/components/ui/Badge.jsx';
 import Alert from '@/components/ui/Alert.jsx';
 import Button from '@/components/ui/Button.jsx';
 import { Card, CardBody, CardFooter, CardHeader } from '@/components/ui/Card.jsx';
@@ -20,7 +21,7 @@ import { useToast } from '@/hooks/useToast.js';
 import { getErrorCode, getErrorMessage, getFieldErrors } from '@/utils/errors.js';
 import { formatAcademicYear } from '@/utils/format.js';
 import AttachmentPicker from '../components/AttachmentPicker.jsx';
-import { toOptions, wallTime } from '../outpassMeta.js';
+import { APPROVAL_STATUS, DAY_TYPE, toOptions, wallTime } from '../outpassMeta.js';
 
 const api = outpassApiFor('student');
 
@@ -33,10 +34,42 @@ function check(values, type, fileCount, submitting) {
   if (!values.exitAt) errors.exitAt = 'Choose the exit date and time';
   if (!values.returnAt) errors.returnAt = 'Choose the return date and time';
   else if (values.exitAt && values.returnAt <= values.exitAt) errors.returnAt = 'The return must be after the exit';
-  if (submitting && type?.requiresEmergencyContact && !values.emergencyContact.trim()) errors.emergencyContact = 'This outpass type needs an emergency contact';
+  if (submitting && (type?.requiresEmergencyContact || values.requestType === 'EMERGENCY') && !values.emergencyContact.trim()) errors.emergencyContact = 'An emergency contact is required for this request';
+  if (submitting && values.requestType === 'EMERGENCY' && values.emergencyReason.trim().length < 5) errors.emergencyReason = 'Explain the emergency (at least 5 characters)';
   if (submitting && type?.requiresAttachment && !fileCount) errors.attachments = 'This outpass type needs a supporting document';
   if (submitting && !values.declaration) errors.declaration = 'Please confirm the declaration';
   return errors;
+}
+
+/** The approval route the server will apply to this date and request type (the calendar decides working day vs holiday). */
+function RoutePreview({ date, requestType }) {
+  const [state, setState] = useState({ data: null, error: '' });
+  useEffect(() => {
+    if (!date) { setState({ data: null, error: '' }); return undefined; }
+    const controller = new AbortController();
+    workflowPreview(date, requestType, { signal: controller.signal })
+      .then((data) => setState({ data, error: '' }))
+      .catch((error) => { if (!controller.signal.aborted) setState({ data: null, error: getErrorMessage(error) }); });
+    return () => controller.abort();
+  }, [date, requestType]);
+  const { data, error } = state;
+  return (
+    <div className="rounded-lg border border-gray-200 p-3 text-sm sm:col-span-1" aria-live="polite">
+      <p className="mb-2 flex items-center gap-1.5 font-medium text-gray-700"><Route className="size-4" aria-hidden="true" />Approval route</p>
+      {error ? <p className="text-red-600">{error}</p> : !data ? <p className="text-gray-500">Choose the exit date to see who must approve.</p> : (
+        <>
+          <p className="mb-2 flex flex-wrap items-center gap-1.5">
+            <Badge tone={DAY_TYPE[data.dayType]?.tone}>{data.dayTypeLabel}</Badge><span className="text-gray-500">{data.rule?.name}</span>
+          </p>
+          <ol className="flex flex-wrap gap-1.5">{data.stages.map((s) => (
+            <li key={s.key}><Badge tone={s.state === 'SKIPPED_BY_POLICY' ? 'slate' : s.emergencyApprover ? 'rose' : 'gray'}>
+              {s.label}{s.state === 'SKIPPED_BY_POLICY' ? ` · ${APPROVAL_STATUS.SKIPPED_BY_POLICY.label}` : s.emergencyApprover ? ' · may authorize' : ''}
+            </Badge></li>
+          ))}</ol>
+        </>
+      )}
+    </div>
+  );
 }
 
 function ApplicationForm({ options, source, draftId, previousId, onSaved }) {
@@ -47,6 +80,7 @@ function ApplicationForm({ options, source, draftId, previousId, onSaved }) {
   const [values, setValues] = useState({
     typeId: source ? String(source.type.id) : '', reason: source?.reason ?? '', destination: source?.destination ?? '',
     exitAt: draftId ? wallTime(source.exitAt) : '', returnAt: draftId ? wallTime(source.returnAt) : '', emergencyContact: source?.emergencyContact ?? '', declaration: false,
+    requestType: source?.requestType ?? 'NORMAL', emergencyReason: source?.emergencyReason ?? '',
   });
   const [files, setFiles] = useState([]);
   const [removed, setRemoved] = useState([]);
@@ -78,7 +112,7 @@ function ApplicationForm({ options, source, draftId, previousId, onSaved }) {
     setBusy(submit ? 'submit' : 'draft');
     try {
       const { data, message } = await outpassApi.save(draftId, {
-        ...values, reason: values.reason.trim(), destination: values.destination.trim(), emergencyContact: values.emergencyContact.trim(), submit, previousOutpassId: previousId, removeAttachmentIds: removed.join(','),
+        ...values, reason: values.reason.trim(), destination: values.destination.trim(), emergencyContact: values.emergencyContact.trim(), emergencyReason: values.requestType === 'EMERGENCY' ? values.emergencyReason.trim() : '', submit, previousOutpassId: previousId, removeAttachmentIds: removed.join(','),
       }, files);
       toast.success(message);
       navigate(`/student/outpasses/${data.id}${submit ? '' : '/edit'}`, { replace: true });
@@ -128,7 +162,7 @@ function ApplicationForm({ options, source, draftId, previousId, onSaved }) {
             { label: 'Name', value: profile.name }, { label: 'Roll number', value: profile.registerNumber }, { label: 'Department', value: profile.department },
             { label: 'Year', value: formatAcademicYear(profile.academicYear) }, { label: 'Section', value: profile.section }, { label: 'Hostel', value: profile.hostel },
             { label: 'Room', value: profile.room }, { label: 'Email', value: profile.email }, { label: 'Phone', value: profile.mobile },
-            { label: 'Mentor', value: authorities.mentor }, { label: 'Head of Department', value: authorities.hod }, { label: 'Dean', value: authorities.dean }, { label: 'Hostel Warden', value: authorities.warden },
+            { label: 'Mentor', value: authorities.mentor }, { label: 'Head of Department', value: authorities.hod }, { label: 'AD', value: authorities.ad }, { label: 'Dean', value: authorities.dean }, { label: 'Hostel Warden', value: authorities.warden },
           ]} />
         </CardBody>
       </Card>
@@ -137,6 +171,15 @@ function ApplicationForm({ options, source, draftId, previousId, onSaved }) {
         <CardHeader title="Outpass request" icon={FileCheck2} />
         <CardBody>
           <div className="grid gap-5 sm:grid-cols-2">
+            <FormField label="Request type" htmlFor="op-requestType" required hint={values.requestType === 'EMERGENCY' ? 'One authorized approver, then the Warden. Misuse is recorded.' : 'Follows the working-day or holiday approval route.'}>
+              <Select {...field('requestType')} options={[{ value: 'NORMAL', label: 'Normal' }, { value: 'EMERGENCY', label: 'Emergency (high priority)' }]} />
+            </FormField>
+            <RoutePreview date={values.exitAt.slice(0, 10)} requestType={values.requestType} />
+            {values.requestType === 'EMERGENCY' && (
+              <FormField className="sm:col-span-2" label="Emergency reason" htmlFor="op-emergencyReason" required error={errors.emergencyReason} hint="Shown to the approver who authorizes the emergency route.">
+                <Textarea rows={3} {...field('emergencyReason')} maxLength={1000} />
+              </FormField>
+            )}
             <FormField label="Outpass type" htmlFor="op-typeId" required error={errors.typeId} hint={type?.description}>
               <Select {...field('typeId')} placeholder="Choose a type" options={toOptions(types)} />
             </FormField>
@@ -150,7 +193,7 @@ function ApplicationForm({ options, source, draftId, previousId, onSaved }) {
             <FormField label="Return date and time" htmlFor="op-returnAt" required error={errors.returnAt} hint={`At most ${maxHours % 24 ? `${maxHours} hours` : `${maxHours / 24} day(s)`} after the exit.`}>
               <Input type="datetime-local" {...field('returnAt')} min={values.exitAt || wallTime(new Date())} />
             </FormField>
-            <FormField label="Emergency contact" htmlFor="op-emergencyContact" required={Boolean(type?.requiresEmergencyContact)} error={errors.emergencyContact} hint="Mobile number of a parent or guardian.">
+            <FormField label="Emergency contact" htmlFor="op-emergencyContact" required={Boolean(type?.requiresEmergencyContact) || values.requestType === 'EMERGENCY'} error={errors.emergencyContact} hint="Mobile number of a parent or guardian.">
               <Input type="tel" inputMode="tel" {...field('emergencyContact')} maxLength={15} placeholder="10-digit mobile" />
             </FormField>
             <FormField className="sm:col-span-2" label="Reason" htmlFor="op-reason" required error={errors.reason} hint={`${values.reason.length} of 1000 characters`}>
@@ -197,7 +240,7 @@ export default function ApplyOutpassPage() {
   const current = data?.key === (id ?? from ?? 'new') ? data : null;
   return (
     <>
-      <PageHeader title={id ? 'Edit Draft' : 'Apply Outpass'} description="Your Mentor, then the HOD, then the Dean, then your Hostel Warden must approve. You can generate the outpass after the Warden's final approval." />
+      <PageHeader title={id ? 'Edit Draft' : 'Apply Outpass'} description="Working days: Mentor → HOD → AD → Dean → Warden. Holidays: Mentor → HOD → AD → Warden. Emergencies: one authorized approver → Warden. Generate the outpass after the Warden approves." />
       {error ? (
         <Card><ErrorState message={getErrorMessage(error)} onRetry={reload} /></Card>
       ) : !current ? (

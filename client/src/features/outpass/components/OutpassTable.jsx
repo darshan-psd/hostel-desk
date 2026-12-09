@@ -6,12 +6,12 @@ import Button from '@/components/ui/Button.jsx';
 import DataTable from '@/components/ui/DataTable.jsx';
 import { useToast } from '@/hooks/useToast.js';
 import { getErrorMessage } from '@/utils/errors.js';
-import { useOutpassPortal, when } from '../outpassMeta.js';
+import { approveLabel, useOutpassPortal, when } from '../outpassMeta.js';
 import DecisionDialog from './DecisionDialog.jsx';
-import { ApprovalCell, NoticeStatus, OutpassStatus, StudentCell, TwoLines } from './OutpassUI.jsx';
+import { ApprovalCell, NoticeStatus, OutpassStatus, RequestKind, StudentCell, TwoLines } from './OutpassUI.jsx';
 
 const yearSection = (student) => [student.academicYear && `Year ${student.academicYear}`, student.section && `Section ${student.section}`].filter(Boolean).join(' · ');
-const approval = (level, header) => ({ key: `approval-${level}`, header, render: (row) => <ApprovalCell approval={row.approvals[level - 1]} /> });
+const approval = (key, header) => ({ key: `approval-${key}`, header, render: (row) => <ApprovalCell approval={row.approvals.find((a) => a.role === key)} /> });
 
 const COLUMNS = {
   reference: { key: 'reference', header: 'Outpass no.', primary: true, render: (row) => <span className="whitespace-nowrap font-mono text-xs font-semibold text-slate-900">{row.outpassNumber ?? 'Draft'}</span> },
@@ -23,25 +23,28 @@ const COLUMNS = {
   exit: { key: 'exit', header: 'Exit', render: (row) => <span className="whitespace-nowrap">{when(row.exitAt)}</span> },
   return: { key: 'return', header: 'Return', render: (row) => <span className="whitespace-nowrap">{when(row.returnAt)}</span> },
   submitted: { key: 'submitted', header: 'Submitted', hideOnMobile: true, render: (row) => <span className="whitespace-nowrap">{when(row.submittedAt)}</span> },
-  mentor: approval(1, 'Mentor'),
-  hod: approval(2, 'HOD'),
-  dean: approval(3, 'Dean'),
-  wardenStage: approval(4, 'Warden'),
+  mentor: approval('MENTOR', 'Mentor'),
+  hod: approval('HOD', 'HOD'),
+  ad: approval('AD', 'AD'),
+  dean: approval('DEAN', 'Dean'),
+  wardenStage: approval('WARDEN', 'Warden'),
+  kind: { key: 'kind', header: 'Kind', render: (row) => <RequestKind outpass={row} /> },
   notice: { key: 'notice', header: 'Warden notified', render: (row) => <NoticeStatus notice={row.wardenNotification} /> },
   status: { key: 'status', header: 'Status', render: (row) => <OutpassStatus status={row.status} size="sm" /> },
 };
 const BY_ROLE = {
-  student: ['reference', 'type', 'destination', 'exit', 'return', 'submitted', 'status'],
-  mentor: ['reference', 'student', 'department', 'type', 'destination', 'exit', 'return', 'submitted', 'status'],
-  hod: ['reference', 'student', 'department', 'type', 'mentor', 'exit', 'return', 'submitted', 'status'],
-  dean: ['reference', 'student', 'department', 'hostel', 'type', 'mentor', 'hod', 'submitted', 'exit', 'return', 'status'],
-  warden: ['reference', 'student', 'department', 'hostel', 'type', 'destination', 'exit', 'return', 'mentor', 'hod', 'dean', 'status'],
-  admin: ['reference', 'student', 'department', 'hostel', 'type', 'mentor', 'hod', 'dean', 'wardenStage', 'exit', 'return', 'status'],
+  student: ['reference', 'kind', 'type', 'destination', 'exit', 'return', 'submitted', 'status'],
+  mentor: ['reference', 'kind', 'student', 'department', 'type', 'destination', 'exit', 'return', 'submitted', 'status'],
+  hod: ['reference', 'kind', 'student', 'department', 'type', 'mentor', 'exit', 'return', 'submitted', 'status'],
+  ad: ['reference', 'kind', 'student', 'department', 'hostel', 'type', 'mentor', 'hod', 'exit', 'return', 'submitted', 'status'],
+  dean: ['reference', 'kind', 'student', 'department', 'hostel', 'type', 'mentor', 'hod', 'ad', 'submitted', 'exit', 'return', 'status'],
+  warden: ['reference', 'kind', 'student', 'department', 'hostel', 'type', 'destination', 'exit', 'return', 'mentor', 'hod', 'ad', 'dean', 'status'],
+  admin: ['reference', 'kind', 'student', 'department', 'hostel', 'type', 'mentor', 'hod', 'ad', 'dean', 'wardenStage', 'exit', 'return', 'status'],
 };
 
 /** Outpasses with the columns and actions of the signed-in role. Rows open the details. */
 export default function OutpassTable({ onChanged, compact = false, ...table }) {
-  const { role, base, stage } = useOutpassPortal();
+  const { role, base } = useOutpassPortal();
   const navigate = useNavigate();
   const toast = useToast();
   const [deciding, setDeciding] = useState(null);
@@ -72,7 +75,7 @@ export default function OutpassTable({ onChanged, compact = false, ...table }) {
       <div className="flex flex-wrap items-center gap-1 md:flex-nowrap" onClick={(event) => event.stopPropagation()}>
         {row.can.decide && (
           <>
-            <Button size="sm" variant="success" leftIcon={Check} title={stage.next ? `Approve & Forward to ${stage.next}` : 'Final Approve'} aria-label={`Approve ${row.outpassNumber}`} onClick={() => setDeciding({ outpass: row, decision: 'approve' })}>Approve</Button>
+            <Button size="sm" variant="success" leftIcon={Check} title={approveLabel(row)} aria-label={`Approve ${row.outpassNumber}`} onClick={() => setDeciding({ outpass: row, decision: 'approve' })}>Approve</Button>
             <Button size="sm" variant="secondary" leftIcon={X} aria-label={`Reject ${row.outpassNumber}`} onClick={() => setDeciding({ outpass: row, decision: 'reject' })}>Reject</Button>
           </>
         )}
@@ -87,7 +90,7 @@ export default function OutpassTable({ onChanged, compact = false, ...table }) {
       </div>
     ),
   };
-  const keys = compact ? BY_ROLE[role].filter((key) => !['hostel', 'department', 'submitted', 'notice', 'mentor', 'hod', 'dean', 'wardenStage', 'destination'].includes(key)) : BY_ROLE[role];
+  const keys = compact ? BY_ROLE[role].filter((key) => !['hostel', 'department', 'submitted', 'notice', 'mentor', 'hod', 'ad', 'dean', 'wardenStage', 'destination'].includes(key)) : BY_ROLE[role];
 
   return (
     <>

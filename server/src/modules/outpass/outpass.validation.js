@@ -22,6 +22,8 @@ export const applicationSchema = z.object({
   exitAt: localDateTime('exit date and time'),
   returnAt: localDateTime('return date and time'),
   emergencyContact: z.preprocess((v) => (v === '' ? undefined : v), mobileSchema.optional()),
+  requestType: z.enum(['NORMAL', 'EMERGENCY'], { error: 'Choose Normal or Emergency' }).default('NORMAL'),
+  emergencyReason: z.preprocess((v) => (v === '' ? undefined : v), z.string().trim().max(1000).optional()),
   declaration: flag.optional(),
   submit: flag.optional(),
   previousOutpassId: z.preprocess((v) => (v === '' ? undefined : v), optionalId),
@@ -42,7 +44,10 @@ const filters = {
 export const filterSchema = z.object(filters);
 export const listSchema = z.object({
   ...paginationSchema, ...filters,
-  view: z.enum(['pending', 'approved', 'valid', 'upcoming', 'rejected', 'generated', 'history', 'forwarded', 'drafts', 'submitted']).optional(),
+  view: z.enum(['pending', 'approved', 'valid', 'upcoming', 'rejected', 'generated', 'history', 'forwarded', 'drafts', 'submitted', 'emergency', 'holiday', 'working']).optional(),
+  requestType: z.enum(['NORMAL', 'EMERGENCY']).optional(),
+  dayType: z.enum(['WORKING_DAY', 'HOLIDAY']).optional(),
+  adId: optionalId,
   wardenStatus: z.enum(['PENDING', 'SENT', 'READ', 'ACKNOWLEDGED', 'FAILED', 'UNREAD', 'ANY']).optional(),
 });
 export const studentsSchema = z.object({
@@ -84,7 +89,32 @@ export const policySchema = z.object({
   maxDurationHours: z.number().int().min(1).max(8760).optional(), minNoticeHours: z.number().int().min(0).max(720).optional(), maxAdvanceDays: z.number().int().min(1).max(365).optional(),
   maxPendingRequests: z.number().int().min(1).max(20).optional(), maxAttachments: z.number().int().min(0).max(10).optional(), notifyWardenOnGeneration: z.boolean().optional(),
   declaration: requiredText('the declaration', 10, 1000).optional(),
+  emergencyApproverRoles: z.array(z.enum(['mentor', 'hod', 'ad', 'dean'])).min(1, 'Choose at least one emergency approver').transform((v) => [...new Set(v)]).optional(),
 }).strict();
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date');
+export const calendarSchema = z.object({
+  name: requiredText('the name', 2, 120),
+  ruleType: z.enum(['WEEKLY', 'DATE_RANGE']),
+  weekday: z.number().int().min(0).max(6).nullish(),
+  startDate: isoDate.nullish(),
+  endDate: isoDate.nullish(),
+  dayType: z.enum(['HOLIDAY', 'WORKING_DAY']),
+  category: z.enum(['WEEKLY_HOLIDAY', 'UNIVERSITY_HOLIDAY', 'SEMESTER_HOLIDAY', 'SPECIAL_WORKING_DAY', 'OTHER']),
+  notes: z.string().trim().max(500).nullish(),
+  isActive: z.boolean().default(true),
+}).strict().superRefine((v, ctx) => {
+  if (v.ruleType === 'WEEKLY' && v.weekday == null) ctx.addIssue({ code: 'custom', path: ['weekday'], message: 'Choose a weekday' });
+  if (v.ruleType === 'DATE_RANGE') {
+    if (!v.startDate) ctx.addIssue({ code: 'custom', path: ['startDate'], message: 'Choose the first date' });
+    else if (v.endDate && v.endDate < v.startDate) ctx.addIssue({ code: 'custom', path: ['endDate'], message: 'The end must not be before the start' });
+  }
+});
+export const calendarListSchema = z.object({
+  search: z.string().trim().max(100).optional(), ruleType: z.enum(['WEEKLY', 'DATE_RANGE']).optional(), dayType: z.enum(['HOLIDAY', 'WORKING_DAY']).optional(),
+  active: z.enum(['true', 'false']).optional(), from: isoDate.optional(), to: isoDate.optional(),
+});
+export const calendarMonthSchema = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose a month') });
 
 const scheduleConfig = z.object({
   hour: z.number().int().min(0).max(23).default(8), minute: z.number().int().min(0).max(59).default(0), dayOfWeek: z.number().int().min(1).max(7).optional(),
@@ -98,4 +128,9 @@ export const scheduleSchema = z.object({
 export const schedulePatchSchema = scheduleSchema.partial();
 export const auditSchema = z.object({
   ...paginationSchema, outpassId: optionalId, action: z.string().trim().max(80).optional(), role: z.string().trim().max(20).optional(), from: dateString, to: dateString, search: filters.search,
+});
+
+export const previewSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date'),
+  requestType: z.enum(['NORMAL', 'EMERGENCY']).default('NORMAL'),
 });

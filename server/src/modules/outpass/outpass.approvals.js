@@ -1,7 +1,8 @@
 import { pool, withTransaction } from '../../config/db.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { audit } from './outpass.audit.js';
-import { LEVELS, PENDING_STATUSES, STATUS_LABELS, levelForRole } from './outpass.constants.js';
+import { PENDING_STATUSES, STATUS_LABELS, WARDEN_LEVEL, levelForKey, levelForRole } from './outpass.constants.js';
+import { assertCanDecide, nextStage } from './outpass.workflow.js';
 import * as notify from './outpass.notify.js';
 
 /**
@@ -17,7 +18,7 @@ export async function lockOutpass(db, id) {
   return rows[0];
 }
 
-const approvalsOf = async (db, id) => (await db.query('SELECT * FROM outpass_approvals WHERE outpass_id = $1 ORDER BY approval_level', [id])).rows;
+export const approvalsOf = async (db, id) => (await db.query('SELECT * FROM outpass_approvals WHERE outpass_id = $1 ORDER BY approval_level', [id])).rows;
 
 /**
  * The approver must still hold the assignment for this student, unless an
@@ -31,28 +32,24 @@ async function assertStillAssigned(db, outpass, level, approval, actor) {
   }
 }
 
-/** Mentor, HOD, Dean or Hostel Warden decision. */
+/**
+ * A decision by the role's stage, applied by the workflow engine. Normal
+ * requests move to the next stage that still needs a decision (the Dean's is
+ * skipped on holidays); an emergency authorization bypasses the other
+ * faculty stages, with the reason recorded, and goes to the warden.
+ */
 export async function decide(actor, id, { decision, remarks }) {
-  const level = levelForRole(actor.role);
-  if (!level) throw ApiError.forbidden('Only the assigned Mentor, HOD, Dean or Hostel Warden can decide an outpass.', 'ACTION_NOT_ALLOWED');
+  if (!levelForRole(actor.role)) throw ApiError.forbidden('Only an assigned approver can decide an outpass.', 'ACTION_NOT_ALLOWED');
   return withTransaction(async (db) => {
     const outpass = await lockOutpass(db, id);
     const approvals = await approvalsOf(db, id);
-    const mine = approvals[level.level - 1];
-    if (mine?.approver_id !== actor.id) throw notFound();
-    if (outpass.status !== level.pending || mine.status !== 'PENDING') {
-      const waitingFor = mine.status === 'WAITING' ? LEVELS.find((l) => l.pending === outpass.status) : null;
-      throw ApiError.conflict(
-        waitingFor ? `The ${waitingFor.label} has not approved this application yet.` : `This application is already "${STATUS_LABELS[outpass.status]}".`,
-        'INVALID_TRANSITION',
-      );
-    }
-    if (approvals.slice(0, level.level - 1).some((a) => a.status !== 'APPROVED')) {
-      throw ApiError.conflict('An earlier approval is missing.', 'INVALID_TRANSITION');
-    }
+    const { level, mine, emergency } = assertCanDecide(outpass, approvals, actor.role, actor.id);
     await assertStillAssigned(db, outpass, level, mine, actor);
 
     const approve = decision === 'approve';
+    if (approve && emergency && !remarks) {
+      throw ApiError.validation('An emergency authorization needs remarks.', { remarks: 'Explain why this emergency is authorized' });
+    }
     if (approve && new Date(outpass.requested_return_at) <= new Date()) {
       throw ApiError.conflict('The requested return time has already passed, so this application can only be rejected.', 'PERIOD_PASSED');
     }
@@ -60,25 +57,47 @@ export async function decide(actor, id, { decision, remarks }) {
       mine.id, approve ? 'APPROVED' : 'REJECTED', remarks ?? null, actor.fullName,
     ]);
 
+    let to;
     if (!approve) {
-      await db.query("UPDATE outpass_approvals SET status = 'CLOSED' WHERE outpass_id = $1 AND status = 'WAITING'", [id]);
-      await db.query('UPDATE outpass_requests SET status = $2, current_approval_level = NULL, rejected_at = now() WHERE id = $1', [id, level.rejected]);
+      to = level.rejected;
+      await db.query("UPDATE outpass_approvals SET status = 'CLOSED' WHERE outpass_id = $1 AND status IN ('WAITING', 'PENDING')", [id]);
+      await db.query('UPDATE outpass_requests SET status = $2, current_approval_level = NULL, rejected_at = now() WHERE id = $1', [id, to]);
       await notify.rejected(db, outpass, level, remarks);
-    } else if (level.level < LEVELS.length) {
-      const next = LEVELS[level.level];
-      await db.query("UPDATE outpass_approvals SET status = 'PENDING', received_at = now() WHERE outpass_id = $1 AND approval_level = $2", [id, next.level]);
-      await db.query('UPDATE outpass_requests SET status = $2, current_approval_level = $3 WHERE id = $1', [id, next.pending, next.level]);
-      await notify.awaitingApproval(db, outpass, next, approvals[next.level - 1].approver_id);
-      await notify.stageApproved(db, outpass, level);
-    } else {
-      await db.query(
-        "UPDATE outpass_requests SET status = 'APPROVED', current_approval_level = NULL, final_approved_at = now(), final_approved_by = $2 WHERE id = $1",
-        [id, actor.id],
+    } else if (emergency) {
+      // Every other faculty stage is bypassed by this authorization; the warden decides last.
+      const { rows: bypassed } = await db.query(
+        `UPDATE outpass_approvals SET status = 'BYPASSED_WITH_AUTHORIZATION', action_at = now(), bypassed_by = $2, bypass_reason = $3
+          WHERE outpass_id = $1 AND approver_role <> 'WARDEN' AND status IN ('WAITING', 'PENDING') RETURNING approver_role`,
+        [id, actor.id, remarks],
       );
-      await notify.finallyApproved(db, outpass);
+      const warden = approvals.find((a) => a.approver_role === 'WARDEN');
+      await db.query("UPDATE outpass_approvals SET status = 'PENDING', received_at = now() WHERE id = $1", [warden.id]);
+      to = WARDEN_LEVEL.pending;
+      await db.query('UPDATE outpass_requests SET status = $2, current_approval_level = $3 WHERE id = $1', [id, to, WARDEN_LEVEL.level]);
+      await notify.awaitingApproval(db, outpass, WARDEN_LEVEL, warden.approver_id);
+      await notify.stageApproved(db, outpass, level, WARDEN_LEVEL);
+      await audit(db, actor, 'emergency.authorized', { outpassId: id, by: level.key, bypassed: bypassed.map((r) => r.approver_role), reason: remarks });
+    } else {
+      const next = nextStage(approvals, mine);
+      if (next) {
+        const nextLevel = levelForKey(next.approver_role);
+        to = nextLevel.pending;
+        await db.query("UPDATE outpass_approvals SET status = 'PENDING', received_at = now() WHERE id = $1", [next.id]);
+        await db.query('UPDATE outpass_requests SET status = $2, current_approval_level = $3 WHERE id = $1', [id, to, nextLevel.level]);
+        await notify.awaitingApproval(db, outpass, nextLevel, next.approver_id);
+        await notify.stageApproved(db, outpass, level, nextLevel);
+      } else {
+        if (level.key !== 'WARDEN') throw ApiError.conflict('The Hostel Warden must give the final approval.', 'INVALID_TRANSITION');
+        to = 'APPROVED';
+        await db.query(
+          "UPDATE outpass_requests SET status = 'APPROVED', current_approval_level = NULL, final_approved_at = now(), final_approved_by = $2 WHERE id = $1",
+          [id, actor.id],
+        );
+        await notify.finallyApproved(db, outpass, approvals);
+      }
     }
-    await audit(db, actor, `${level.role}.${approve ? 'approved' : 'rejected'}`, { outpassId: id, from: outpass.status, to: approve ? level.approved : level.rejected, remarks: remarks ?? null });
-    return { status: approve ? level.approved : level.rejected };
+    await audit(db, actor, `${level.role}.${approve ? 'approved' : 'rejected'}`, { outpassId: id, from: outpass.status, to, remarks: remarks ?? null });
+    return { status: to };
   });
 }
 
@@ -93,10 +112,10 @@ export async function cancel(actor, id, { reason }) {
         'INVALID_TRANSITION',
       );
     }
-    const level = LEVELS[outpass.current_approval_level - 1];
+    const { rows: waiting } = await db.query("SELECT approver_role, approver_id FROM outpass_approvals WHERE outpass_id = $1 AND status = 'PENDING'", [id]);
     await db.query("UPDATE outpass_approvals SET status = 'CLOSED' WHERE outpass_id = $1 AND status IN ('WAITING', 'PENDING')", [id]);
     await db.query("UPDATE outpass_requests SET status = 'CANCELLED', current_approval_level = NULL, cancelled_at = now(), cancel_reason = $2 WHERE id = $1", [id, reason ?? null]);
-    await notify.cancelled(db, outpass, level, outpass[level.column]);
+    for (const row of waiting) await notify.cancelled(db, outpass, levelForKey(row.approver_role), row.approver_id);
     await audit(db, actor, 'outpass.cancelled', { outpassId: id, from: outpass.status, reason: reason ?? null });
   });
 }
@@ -138,7 +157,8 @@ export async function reassign(actor, id, { role, facultyId, reason }) {
   await withTransaction(async (db) => {
     const outpass = await lockOutpass(db, id);
     const level = levelForRole(role);
-    const approval = (await approvalsOf(db, id))[level.level - 1];
+    const approval = (await approvalsOf(db, id)).find((a) => a.approver_role === level?.key);
+    if (!approval) throw ApiError.conflict('This application has no such stage.', 'INVALID_TRANSITION');
     if (!['PENDING', 'WAITING'].includes(approval.status)) throw ApiError.conflict(`The ${level.label} stage is already decided or closed.`, 'INVALID_TRANSITION');
     const faculty = await requireFaculty(db, facultyId, role, level.label);
     if (faculty.id === approval.approver_id && approval.reassigned_by) throw ApiError.conflict(`${faculty.full_name} already has this application.`, 'NO_CHANGE');
@@ -163,7 +183,7 @@ export async function transferPending(db, actor, level, previousId = null) {
   let moved = 0;
   for (const row of rows) {
     const outpass = await lockOutpass(db, row.id);
-    const approval = (await approvalsOf(db, row.id))[level.level - 1];
+    const approval = (await approvalsOf(db, row.id)).find((a) => a.approver_role === level.key);
     if (approval.approver_id !== row.approver_id || !['WAITING', 'PENDING'].includes(approval.status)) continue;
     const faculty = await requireFaculty(db, row.next_id, level.role, level.label);
     await moveStage(db, actor, outpass, level, approval, faculty, { explicit: false, reason: 'Assignment changed' });
@@ -201,7 +221,7 @@ export async function blockedApplications(db = pool) {
        JOIN student_outpass_authorities v ON v.student_id = o.student_id
       WHERE NOT (u.is_active AND u.deleted_at IS NULL)
          OR (a.reassigned_by IS NULL
-             AND a.approver_id IS DISTINCT FROM CASE a.approval_level WHEN 1 THEN v.mentor_id WHEN 2 THEN v.hod_id WHEN 3 THEN v.dean_id ELSE v.warden_id END)
+             AND a.approver_id IS DISTINCT FROM CASE a.approval_level WHEN 1 THEN v.mentor_id WHEN 2 THEN v.hod_id WHEN 3 THEN v.ad_id WHEN 4 THEN v.dean_id ELSE v.warden_id END)
       ORDER BY o.id LIMIT 100`,
   );
   return rows.map((row) => ({

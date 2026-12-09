@@ -39,6 +39,9 @@ export function baseQuery(viewer, add) {
   return { from, where };
 }
 
+/** Views by request kind, the same for every role. */
+const KIND_VIEWS = { emergency: "o.request_type = 'EMERGENCY'", holiday: "o.day_type = 'HOLIDAY'", working: "o.day_type = 'WORKING_DAY'" };
+
 /** Named list views. Dashboard cards count with the same conditions the linked lists use. */
 export function viewSql(viewer, view) {
   if (viewer.role === ROLES.WARDEN) {
@@ -48,6 +51,7 @@ export function viewSql(viewer, view) {
       rejected: "mine.status = 'REJECTED'",
       history: "mine.status IN ('APPROVED', 'REJECTED') OR (mine.id IS NULL AND o.final_approved_at IS NOT NULL)",
       forwarded: 'FALSE',
+      ...KIND_VIEWS,
     }[view];
     if (own) return own;
   } else if (levelForRole(viewer.role)) {
@@ -58,6 +62,7 @@ export function viewSql(viewer, view) {
       history: "mine.status IN ('APPROVED', 'REJECTED')",
       // Approved by the viewer and still waiting for a later stage.
       forwarded: `mine.status = 'APPROVED' AND o.status IN (${list(PENDING_STATUSES)})`,
+      ...KIND_VIEWS,
     }[view];
   }
   return {
@@ -70,6 +75,7 @@ export function viewSql(viewer, view) {
     history: `o.status <> 'DRAFT' AND o.status NOT IN (${list(PENDING_STATUSES)})`,
     drafts: "o.status = 'DRAFT'",
     submitted: "o.status <> 'DRAFT'",
+    ...KIND_VIEWS,
   }[view];
 }
 
@@ -91,22 +97,23 @@ export async function resolveAuthorities(studentId, db = pool) {
     `SELECT v.*, m.full_name AS mentor_name, m.is_active AND m.deleted_at IS NULL AS mentor_active,
             hd.full_name AS hod_name, hd.is_active AND hd.deleted_at IS NULL AS hod_active,
             dn.full_name AS dean_name, dn.is_active AND dn.deleted_at IS NULL AS dean_active,
+            ad.full_name AS ad_name, ad.is_active AND ad.deleted_at IS NULL AS ad_active,
             w.full_name AS warden_name, w.is_active AND w.deleted_at IS NULL AS warden_active
        FROM student_outpass_authorities v
        LEFT JOIN users m ON m.id = v.mentor_id LEFT JOIN users hd ON hd.id = v.hod_id
-       LEFT JOIN users dn ON dn.id = v.dean_id LEFT JOIN users w ON w.id = v.warden_id
+       LEFT JOIN users dn ON dn.id = v.dean_id LEFT JOIN users w ON w.id = v.warden_id LEFT JOIN users ad ON ad.id = v.ad_id
       WHERE v.student_id = $1`,
     [studentId],
   );
   return rows[0] ?? null;
 }
 
-/** What stops this student from applying, in words an administrator can act on. Empty = ready. */
-export function assignmentProblems(a) {
+/** What stops this student from applying, in words an administrator can act on. Empty = ready. `roles` = the stages the workflow needs. */
+export function assignmentProblems(a, roles = LEVELS.map((l) => l.role)) {
   const problems = [];
   if (!a.room_id) problems.push({ key: 'room', message: 'No hostel room is assigned to you.' });
   if (!a.department_id) problems.push({ key: 'department', message: `Your department "${a.department}" is not in the university's department list.` });
-  for (const [key, label] of [...LEVELS.map((l) => [l.role, l.label]), ['warden', 'Hostel Warden']]) {
+  for (const [key, label] of LEVELS.filter((l) => roles.includes(l.role)).map((l) => [l.role, l.label])) {
     if (!a[`${key}_id`]) {
       if (key === 'warden' ? a.room_id : a.department_id) problems.push({ key, message: `No ${label} is assigned to you.` });
     } else if (!a[`${key}_active`]) problems.push({ key, message: `Your assigned ${label} (${a[`${key}_name`]}) no longer has an active account.` });

@@ -16,8 +16,8 @@ import { analytics, filterOptions } from './outpass.insights.js';
 import { scopedQuery } from './outpass.query.js';
 
 /** Outpass reports: on screen, as PDF / Excel / CSV, and by scheduled email. */
-const { ADMIN, MENTOR, HOD, DEAN, WARDEN } = ROLES;
-const EVERYONE = [ADMIN, MENTOR, HOD, DEAN, WARDEN];
+const { ADMIN, MENTOR, HOD, AD, DEAN, WARDEN } = ROLES;
+const EVERYONE = [ADMIN, MENTOR, HOD, AD, DEAN, WARDEN];
 export const MAX_ROWS = 10_000;
 const PDF_ROWS = 1_000;
 
@@ -33,12 +33,14 @@ export const REPORTS = Object.freeze({
   hostel: { title: 'Hostel-wise Outpass Report', roles: [ADMIN, DEAN, WARDEN], group: 'byHostel' },
   mentor_approvals: { title: 'Mentor Approval Report', roles: [ADMIN, MENTOR], level: 1 },
   hod_approvals: { title: 'HOD Approval Report', roles: [ADMIN, HOD], level: 2 },
-  dean_approvals: { title: 'Dean Approval Report', roles: [ADMIN, DEAN], level: 3 },
+  ad_approvals: { title: 'AD Approval Report', roles: [ADMIN, AD], level: 3 },
+  dean_approvals: { title: 'Dean Approval Report', roles: [ADMIN, DEAN], level: 4 },
+  warden_approvals: { title: 'Warden Approval Report', roles: [ADMIN, WARDEN], level: 5 },
   warden_notifications: { title: 'Warden Notification Report', roles: [ADMIN, WARDEN], warden: true },
-  pending: { title: 'Pending Applications Report', roles: [ADMIN, MENTOR, HOD, DEAN], view: 'pending', group: 'byDepartment' },
-  rejected: { title: 'Rejected Applications Report', roles: [ADMIN, MENTOR, HOD, DEAN], view: 'rejected', group: 'byDepartment' },
+  pending: { title: 'Pending Applications Report', roles: [ADMIN, MENTOR, HOD, AD, DEAN], view: 'pending', group: 'byDepartment' },
+  rejected: { title: 'Rejected Applications Report', roles: [ADMIN, MENTOR, HOD, AD, DEAN], view: 'rejected', group: 'byDepartment' },
   generated: { title: 'Generated Outpass Report', roles: [ADMIN, DEAN, WARDEN], document: 'GENERATED', group: 'byHostel' },
-  processing_time: { title: 'Processing Time Report', roles: [ADMIN, MENTOR, HOD, DEAN], processing: true, group: 'byDepartment' },
+  processing_time: { title: 'Processing Time Report', roles: [ADMIN, MENTOR, HOD, AD, DEAN], processing: true, group: 'byDepartment' },
 });
 export const reportTypesFor = (role) => Object.entries(REPORTS).filter(([, r]) => r.roles.includes(role)).map(([type, r]) => ({ type, title: r.title, period: r.period ?? null }));
 
