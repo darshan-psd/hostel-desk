@@ -108,3 +108,6 @@ Labels: `reviewed` = "Under Review", `admin_review` = "Pending Verification", `v
 - After adding a feature, update PROGRESS.md: add it under the right phase or under "Additions after the brief", and tick off "Open items".
 - When a new convention, invariant or pitfall turns up, add it here.
 - When the schema changes, also update `docs/DATABASE.md`; when endpoints change, `docs/API.md`; tick [CHECKLIST.md](CHECKLIST.md) only for what is tested.
+
+## Decision 2026-12-09: warden approves
+The Hostel Warden is now the final (4th) outpass approver (migration 009). This reverses the earlier "warden is informed only" decision. See docs/outpass/MEMORY.md.

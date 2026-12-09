@@ -13,7 +13,7 @@ import { loadViewer } from './outpass.access.js';
 import * as adminService from './outpass.admin.service.js';
 import * as approvals from './outpass.approvals.js';
 import { listAudit } from './outpass.audit.js';
-import { LEVELS } from './outpass.constants.js';
+import { FACULTY_LEVELS, LEVELS, WARDEN_LEVEL } from './outpass.constants.js';
 import * as documents from './outpass.document.js';
 import * as insights from './outpass.insights.js';
 import { listOutpasses, getOutpass } from './outpass.query.js';
@@ -97,19 +97,23 @@ outpassRouter.get('/:id/download', byId, handle(async (req, res, viewer) => {
 }));
 outpassRouter.get('/:id/attachments/:attachmentId', validate({ params: v.attachmentParams }), sendAttachment);
 
-// ─── /api/mentor, /api/hod, /api/dean ───────────────────────────────────────
-function approverRouter(level) {
-  const router = Router();
+// ─── Decisions: /api/mentor, /api/hod, /api/dean, /api/warden ───────────────
+/** PATCH /outpasses/:id/approve and /reject for one approval level. */
+function addDecisionRoutes(router, level) {
   const next = LEVELS[level.level];
   const decision = (value, schema) => [byId, body(schema), async (req, res) => {
-    const result = await approvals.decide(actorFrom(req), idOf(req), { decision: value, remarks: req.body.remarks });
+    await approvals.decide(actorFrom(req), idOf(req), { decision: value, remarks: req.body.remarks });
     const message = value === 'reject' ? 'Application rejected. The student has been notified.'
       : next ? `Approved and forwarded to the ${next.label}.`
-        : result.wardensInformed
-          ? 'Outpass approved successfully. The student and assigned Hostel Warden have been notified in the portal.'
-          : 'Outpass approved. The student has been notified, but no active Hostel Warden covers this hostel. The administrator has been alerted.';
+        : 'Outpass approved. The student has been notified and can now generate the official outpass.';
     sendSuccess(res, await getOutpass(await loadViewer(req.user), idOf(req)), { message });
   }];
+  router.patch('/outpasses/:id/approve', ...decision('approve', v.approveSchema));
+  router.patch('/outpasses/:id/reject', ...decision('reject', v.rejectSchema));
+}
+
+function approverRouter(level) {
+  const router = Router();
   addPortalRoutes(router);
   router.get('/outpasses', query(v.listSchema), list());
   for (const view of ['pending', 'approved', 'rejected']) router.get(`/outpasses/${view}`, query(v.listSchema), list({ view }));
@@ -118,18 +122,18 @@ function approverRouter(level) {
     router.get('/analytics', query(v.filterSchema), handle(async (req, res, viewer) => sendSuccess(res, await insights.analytics(viewer, req.validated.query))));
   }
   router.get('/outpasses/:id', byId, show);
-  router.patch('/outpasses/:id/approve', ...decision('approve', v.approveSchema));
-  router.patch('/outpasses/:id/reject', ...decision('reject', v.rejectSchema));
+  addDecisionRoutes(router, level);
   return router;
 }
-export const [mentorRouter, hodRouter, deanRouter] = LEVELS.map(approverRouter);
+export const [mentorRouter, hodRouter, deanRouter] = FACULTY_LEVELS.map(approverRouter);
 
-// ─── /api/warden: information only. There is no approve or reject route. ─────
+// ─── /api/warden: final approval, plus oversight of the hostel's outpasses ──
 export const wardenRouter = Router();
 addPortalRoutes(wardenRouter);
 wardenRouter.get('/outpasses', query(v.listSchema), list());
-wardenRouter.get('/outpasses/approved', query(v.listSchema), list({ view: 'approved' }));
+for (const view of ['pending', 'approved', 'rejected', 'valid']) wardenRouter.get(`/outpasses/${view}`, query(v.listSchema), list({ view }));
 wardenRouter.get('/outpasses/:id', byId, show);
+addDecisionRoutes(wardenRouter, WARDEN_LEVEL);
 wardenRouter.get('/notifications', query(v.listSchema), async (req, res) => {
   const { items, meta } = await wardenService.listNotices(req.user.id, req.validated.query);
   sendSuccess(res, items, { meta });
@@ -183,7 +187,7 @@ outpassAdminRouter.delete('/schools/:id', byId, async (req, res) => {
   await adminService.deleteSchool(actorFrom(req), idOf(req));
   sendSuccess(res, null, { message: 'School deleted.' });
 });
-for (const { role } of LEVELS) {
+for (const { role } of FACULTY_LEVELS) {
   const base = `/${role}-assignments`;
   const moved = ({ transferred }) => (transferred ? ` ${transferred} undecided application(s) were moved.` : '');
   outpassAdminRouter.get(base, query(v.assignmentListSchema), async (req, res) => {

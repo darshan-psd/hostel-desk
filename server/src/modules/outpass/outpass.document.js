@@ -11,7 +11,7 @@ import { logger } from '../../utils/logger.js';
 import { formatInstitutionDateTime } from '../../utils/time.js';
 import { lockOutpass, notFound } from './outpass.approvals.js';
 import { audit } from './outpass.audit.js';
-import { LEVELS } from './outpass.constants.js';
+import { FACULTY_LEVELS, LEVELS, STATUS_LABELS } from './outpass.constants.js';
 import * as notify from './outpass.notify.js';
 import { requireVisible } from './outpass.query.js';
 import { currentPolicy } from './outpass.student.service.js';
@@ -105,13 +105,16 @@ export function renderOutpassPdf(o, approvals, { reference, generatedAt, waterma
       doc.moveTo(X, y + 20).lineTo(X + W, y + 20).lineWidth(0.5).strokeColor('#d0d5dd').stroke();
     }
     doc.y = y + 30;
-    doc.font('Helvetica').fontSize(9).fillColor(INK).text(latin(`Hostel Warden (for information only): ${s.wardenName}, ${s.hostelName}`), X, doc.y, { width: W });
+    // Approved before migration 009: the warden was informed, not asked.
+    if (!approvals.some((a) => a.approval_level === 4)) {
+      doc.font('Helvetica').fontSize(9).fillColor(INK).text(latin(`Hostel Warden (for information only): ${s.wardenName}, ${s.hostelName}`), X, doc.y, { width: W });
+    }
 
     doc.y += 10;
     doc.font('Helvetica').fontSize(8).fillColor(MUTED)
       .text(`Document reference: ${reference}     Generated: ${when(generatedAt)}`, X, doc.y, { width: W })
       .moveDown(0.5)
-      .text('This is a system-generated document issued by DSU GatePass after approval in the portal by the Mentor, HOD and Dean named above. It carries no handwritten or digital signatures. ' +
+      .text(`This is a system-generated document issued by DSU GatePass after approval in the portal by the ${approvals.map((a) => LEVELS[a.approval_level - 1].label).join(', ')} named above. It carries no handwritten or digital signatures. ` +
         'It is valid only for the student and the period stated on it. The current status can be checked in the portal.', { width: W });
 
     if (watermark) {
@@ -139,12 +142,13 @@ export async function generateDocument(actor, id) {
       const existing = await latestDocument(db, id);
       if (outpass.status !== 'APPROVED') {
         if (existing) return { created: false };
-        throw ApiError.conflict(outpass.status.startsWith('PENDING_') ? 'Awaiting final approval from Dean.' : 'Only an approved outpass can be generated.', 'OUTPASS_NOT_APPROVED');
+        throw ApiError.conflict(outpass.status.startsWith('PENDING_') ? `Awaiting final approval (${STATUS_LABELS[outpass.status]}).` : 'Only an approved outpass can be generated.', 'OUTPASS_NOT_APPROVED');
       }
       if (new Date(outpass.requested_return_at) <= new Date()) throw ApiError.conflict('The validity period of this outpass has ended.', 'OUTPASS_EXPIRED');
       const approvals = await approvalRows(db, id);
-      if (approvals.length !== LEVELS.length || approvals.some((a) => a.status !== 'APPROVED')) {
-        throw ApiError.conflict('The Mentor, HOD and Dean approvals are not complete.', 'OUTPASS_NOT_APPROVED');
+      // Four approvals; three for outpasses approved before the warden stage existed.
+      if (approvals.length < FACULTY_LEVELS.length || approvals.some((a) => a.status !== 'APPROVED')) {
+        throw ApiError.conflict('The approvals are not complete.', 'OUTPASS_NOT_APPROVED');
       }
       if (existing && (await fileExists(existing.storage_key))) return { created: false };
 
@@ -183,7 +187,7 @@ export async function downloadDocument(actor, viewer, id) {
   const outpass = await requireVisible(viewer, id);
   if (![ROLES.STUDENT, ROLES.WARDEN, ROLES.ADMIN].includes(viewer.role)) throw ApiError.forbidden('Only the student, the hostel warden and the administrator can download the outpass.', 'ACTION_NOT_ALLOWED');
   const record = await latestDocument(pool, id);
-  if (!record) throw ApiError.conflict(outpass.status.startsWith('PENDING_') ? 'Awaiting final approval from Dean.' : 'The student has not generated this outpass yet.', 'DOCUMENT_NOT_GENERATED');
+  if (!record) throw ApiError.conflict(outpass.status.startsWith('PENDING_') ? `Awaiting final approval (${STATUS_LABELS[outpass.status]}).` : 'The student has not generated this outpass yet.', 'DOCUMENT_NOT_GENERATED');
   // An approved outpass past its return time is expired even before the scheduler has marked it.
   const ended = INVALID.includes(outpass.status) ? outpass.status : new Date(outpass.requested_return_at) <= new Date() ? 'EXPIRED' : null;
   let buffer;
@@ -201,10 +205,9 @@ export async function downloadDocument(actor, viewer, id) {
   return { buffer, fileName: ended ? record.file_name.replace(/\.pdf$/, `_${ended}.pdf`) : record.file_name };
 }
 
-/** A supporting document, for everyone who may see the application except wardens. */
+/** A supporting document, for everyone who may see the application. */
 export async function openAttachment(viewer, id, attachmentId) {
   await requireVisible(viewer, id);
-  if (viewer.role === ROLES.WARDEN) throw notFound();
   const { rows } = await pool.query('SELECT * FROM outpass_attachments WHERE id = $1 AND outpass_id = $2', [attachmentId, id]);
   if (!rows[0] || !(await fileExists(rows[0].storage_key))) throw ApiError.notFound('File not found.', 'FILE_NOT_FOUND');
   return { stream: openReadStream(rows[0].storage_key), mime: rows[0].mime_type, name: rows[0].original_name, size: rows[0].size_bytes };

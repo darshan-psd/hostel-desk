@@ -2,9 +2,9 @@ import { pool } from '../../config/db.js';
 import { ROLES } from '../../constants/roles.js';
 import { likePattern, pageMeta, pagination } from '../../utils/request.js';
 import { dayEndSql, dayStartSql } from '../../utils/time.js';
-import { IS_WARDEN_NOTICE, WARDEN_JOINS, WARDEN_STATUS_SQL, baseQuery, viewSql } from './outpass.access.js';
+import { IS_WARDEN_NOTICE, WARDEN_JOINS, WARDEN_STATUS_SQL, WARDEN_VISIBLE_SQL, baseQuery, viewSql } from './outpass.access.js';
 import { notFound } from './outpass.approvals.js';
-import { LEVELS, STATUS_LABELS, levelForRole } from './outpass.constants.js';
+import { FACULTY_LEVELS, LEVELS, STATUS_LABELS, levelForRole } from './outpass.constants.js';
 
 /** Filters shared by lists, dashboards, analytics and reports. Dates refer to the submission date. */
 export function filterSql(query, add) {
@@ -57,8 +57,8 @@ const COLUMNS = `o.*, t.name AS type_name, t.code AS type_code,
 export function toDto(row, viewer) {
   const s = row.snapshot ?? {};
   const isWarden = viewer.role === ROLES.WARDEN;
-  // A stage that was never reached has nothing to show, and wardens don't need the approvers' remarks.
-  const approvals = (row.approvals ?? []).map(({ approverId, ...a }) => ({ ...a, remarks: isWarden ? null : a.remarks, isMine: approverId === viewer.id }));
+  // The warden is the final approver and reviews the full history, remarks included.
+  const approvals = (row.approvals ?? []).map(({ approverId, ...a }) => ({ ...a, isMine: approverId === viewer.id }));
   const level = levelForRole(viewer.role);
   return {
     id: row.id,
@@ -97,7 +97,7 @@ export function toDto(row, viewer) {
       edit: viewer.role === ROLES.STUDENT && row.status === 'DRAFT',
       cancel: viewer.role === ROLES.STUDENT && row.status.startsWith('PENDING_'),
       generate: viewer.role === ROLES.STUDENT && row.status === 'APPROVED' && row.document_status !== 'GENERATED' && new Date(row.requested_return_at) > new Date(),
-      download: row.document_status === 'GENERATED' && ![...LEVELS.map((l) => l.role)].includes(viewer.role),
+      download: row.document_status === 'GENERATED' && !FACULTY_LEVELS.some((l) => l.role === viewer.role),
       revoke: viewer.role === ROLES.ADMIN && row.status === 'APPROVED',
       reassign: viewer.role === ROLES.ADMIN && row.status.startsWith('PENDING_'),
       acknowledge: isWarden && Boolean(row.warden_notification_id) && !row.warden_acknowledged_at,
@@ -136,10 +136,8 @@ export async function requireVisible(viewer, id, db = pool) {
 
 export async function getOutpass(viewer, id) {
   const row = await requireVisible(viewer, id);
-  const isWarden = viewer.role === ROLES.WARDEN;
   const [attachments, documents] = await Promise.all([
-    // Supporting documents (e.g. medical papers) are for the approvers, not the warden.
-    isWarden ? { rows: [] } : pool.query('SELECT id, original_name, mime_type, size_bytes, created_at FROM outpass_attachments WHERE outpass_id = $1 ORDER BY id', [id]),
+    pool.query('SELECT id, original_name, mime_type, size_bytes, created_at FROM outpass_attachments WHERE outpass_id = $1 ORDER BY id', [id]),
     pool.query('SELECT document_reference, file_name, file_size, document_version, generated_at FROM outpass_documents WHERE outpass_id = $1 ORDER BY document_version DESC LIMIT 1', [id]),
   ]);
   const doc = documents.rows[0];
@@ -147,7 +145,7 @@ export async function getOutpass(viewer, id) {
     ...toDto(row, viewer),
     attachments: attachments.rows.map((a) => ({ id: a.id, name: a.original_name, mimeType: a.mime_type, size: a.size_bytes, createdAt: a.created_at })),
     document: doc ? { reference: doc.document_reference, fileName: doc.file_name, size: doc.file_size, version: doc.document_version, generatedAt: doc.generated_at } : null,
-    timeline: timelineOf(isWarden ? { ...row, approvals: row.approvals.map((a) => ({ ...a, remarks: null })) } : row, doc),
+    timeline: timelineOf(row, doc),
     history: viewer.role === ROLES.STUDENT ? [] : await previousOutpasses(viewer, row),
   };
 }
@@ -158,7 +156,7 @@ async function previousOutpasses(viewer, row) {
   const { rows } = await pool.query(
     `SELECT o.id, o.outpass_number, o.status, o.requested_exit_at, o.requested_return_at, t.name AS type_name
        FROM outpass_requests o JOIN outpass_types t ON t.id = o.outpass_type_id
-      WHERE o.student_id = $1 AND o.id <> $2 AND o.status <> 'DRAFT' ${viewer.role === ROLES.WARDEN ? 'AND o.final_approved_at IS NOT NULL' : ''}
+      WHERE o.student_id = $1 AND o.id <> $2 AND o.status <> 'DRAFT' ${viewer.role === ROLES.WARDEN ? `AND ${WARDEN_VISIBLE_SQL}` : ''}
       ORDER BY o.submitted_at DESC LIMIT 10`,
     params,
   );
@@ -167,7 +165,7 @@ async function previousOutpasses(viewer, row) {
   }));
 }
 
-/** Submitted → Mentor → HOD → Dean → Warden informed → Outpass generated. */
+/** Submitted → Mentor → HOD → Dean → Hostel Warden → Outpass generated. */
 export function timelineOf(row, doc) {
   const approvals = row.approvals ?? [];
   const final = Boolean(row.final_approved_at);
@@ -176,14 +174,16 @@ export function timelineOf(row, doc) {
     { key: 'submitted', label: 'Application submitted', state: row.submitted_at ? 'done' : 'current', at: row.submitted_at, name: row.snapshot?.studentName ?? null },
     ...LEVELS.map((level) => {
       const a = approvals[level.level - 1];
+      // Approved before migration 009: the warden was only informed, not asked.
+      if (!a && level.role === 'warden' && (final || row.warden_notification_id)) {
+        return {
+          key: 'warden', label: 'Hostel Warden informed', informational: true, state: row.warden_notification_id ? 'done' : 'failed',
+          at: row.warden_notified_at ?? null, name: row.snapshot?.wardenName ?? null, acknowledgedAt: row.warden_acknowledged_at ?? null,
+        };
+      }
       const state = { APPROVED: 'done', REJECTED: 'rejected', PENDING: 'current', CLOSED: 'skipped' }[a?.status] ?? 'waiting';
       return { key: level.role, label: `${level.label} approval`, state, at: a?.action_at ?? a?.actionAt ?? null, name: a?.name ?? null, remarks: a?.remarks ?? null };
     }),
-    {
-      key: 'warden', label: 'Hostel Warden informed', informational: true,
-      state: row.warden_notification_id ? 'done' : final ? 'failed' : row.status.startsWith('PENDING_') || row.status === 'DRAFT' ? 'waiting' : 'skipped',
-      at: row.warden_notified_at ?? null, name: row.snapshot?.wardenName ?? null, acknowledgedAt: row.warden_acknowledged_at ?? null,
-    },
     {
       key: 'document', label: 'Outpass generated',
       state: doc ? 'done' : row.document_status === 'FAILED' ? 'failed' : row.status === 'APPROVED' ? 'current' : final || ended || row.status.startsWith('REJECTED') ? 'skipped' : 'waiting',
@@ -199,7 +199,7 @@ export function timelineOf(row, doc) {
 
 /** Students mapped to this mentor / HOD / dean, living in this warden's hostels, or (admin) all. */
 export function studentBase(viewer, add, scopeSql) {
-  const level = levelForRole(viewer.role);
+  const level = FACULTY_LEVELS.find((l) => l.role === viewer.role);
   if (level) return `v.${level.column} = ${add(viewer.id)}`;
   if (viewer.role === ROLES.ADMIN) return 'TRUE';
   return scopeSql ?? 'FALSE';

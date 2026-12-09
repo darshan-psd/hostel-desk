@@ -1,9 +1,10 @@
 import { pool } from '../../config/db.js';
+import { complaintCounts } from '../dashboard/manage.dashboard.service.js';
 import { ROLES } from '../../constants/roles.js';
 import { studentScopeSql } from '../access/scope.js';
 import { likePattern, pageMeta, pagination } from '../../utils/request.js';
 import { addDaysIso, localSql, todayIso } from '../../utils/time.js';
-import { IS_WARDEN_NOTICE, WARDEN_JOINS, WARDEN_STATUS_SQL, viewSql } from './outpass.access.js';
+import { IS_WARDEN_NOTICE, WARDEN_JOINS, WARDEN_STATUS_SQL, WARDEN_VISIBLE_SQL, viewSql } from './outpass.access.js';
 import { LEVELS, STATUS_LABELS, levelForRole } from './outpass.constants.js';
 import { listOutpasses, scopedQuery, studentBase } from './outpass.query.js';
 
@@ -30,7 +31,7 @@ export async function summary(viewer, query = {}) {
   const status = (value) => `count(*) FILTER (WHERE o.status = '${value}')`;
   const { rows: [row] } = await pool.query(
     `SELECT ${tally(viewer)}, count(*) FILTER (WHERE o.document_status = 'GENERATED') AS generated,
-            ${status('PENDING_MENTOR')} AS pending_mentor, ${status('PENDING_HOD')} AS pending_hod, ${status('PENDING_DEAN')} AS pending_dean,
+            ${status('PENDING_MENTOR')} AS pending_mentor, ${status('PENDING_HOD')} AS pending_hod, ${status('PENDING_DEAN')} AS pending_dean, ${status('PENDING_WARDEN')} AS pending_warden,
             ${status('CANCELLED')} AS cancelled, ${status('EXPIRED')} AS expired, ${status('REVOKED')} AS revoked,
             count(*) FILTER (WHERE EXISTS (SELECT 1 FROM outpass_notifications x WHERE x.outpass_id = o.id AND ${IS_WARDEN_NOTICE})) AS warden_notified
             ${levelForRole(viewer.role) ? `, count(*) FILTER (WHERE ${viewSql(viewer, 'forwarded')}) AS forwarded, ${hours('mine.action_at - mine.received_at')} AS own_hours` : ''}
@@ -39,7 +40,7 @@ export async function summary(viewer, query = {}) {
   );
   return {
     total: row.total, pending: row.pending, approved: row.approved, rejected: row.rejected, generated: row.generated,
-    pendingMentor: row.pending_mentor, pendingHod: row.pending_hod, pendingDean: row.pending_dean,
+    pendingMentor: row.pending_mentor, pendingHod: row.pending_hod, pendingDean: row.pending_dean, pendingWarden: row.pending_warden,
     cancelled: row.cancelled, expired: row.expired, revoked: row.revoked, wardenNotified: row.warden_notified,
     forwarded: row.forwarded ?? null, avgHours: row.avg_hours, avgDecisionHours: row.own_hours ?? null,
   };
@@ -59,10 +60,11 @@ export async function dashboard(viewer) {
   if (viewer.role === ROLES.WARDEN) {
     const since = addDaysIso(today, -6);
     base.newSince = since;
-    [base.newlyApproved, base.unread, base.acknowledged, base.upcoming] = await Promise.all([
+    [base.newlyApproved, base.unread, base.acknowledged, base.upcoming, base.validNow] = await Promise.all([
       countList(viewer, { view: 'approved', approvedFrom: since }), countList(viewer, { wardenStatus: 'UNREAD' }),
-      countList(viewer, { wardenStatus: 'ACKNOWLEDGED' }), countList(viewer, { view: 'upcoming' }),
+      countList(viewer, { wardenStatus: 'ACKNOWLEDGED' }), countList(viewer, { view: 'upcoming' }), countList(viewer, { view: 'valid' }),
     ]);
+    base.complaints = await complaintCounts(viewer.scope);
   }
   base.recent = (await listOutpasses(viewer, { view: isLevel ? 'pending' : viewer.role === ROLES.STUDENT ? 'submitted' : undefined, pageSize: 5 })).items;
   return base;
@@ -84,8 +86,8 @@ export async function listStudents(viewer, query) {
     const p = add(likePattern(query.search));
     where.push(`(v.full_name ILIKE ${p} OR v.register_number ILIKE ${p} OR v.room_number ILIKE ${p})`);
   }
-  // Wardens only learn about finally approved outpasses.
-  const visible = viewer.role === ROLES.WARDEN ? 'o.final_approved_at IS NOT NULL' : "o.status <> 'DRAFT'";
+  // Wardens only learn about applications that reached their stage.
+  const visible = viewer.role === ROLES.WARDEN ? WARDEN_VISIBLE_SQL : "o.status <> 'DRAFT'";
   const { rows } = await pool.query(
     `SELECT v.*, m.full_name AS mentor_name, hd.full_name AS hod_name, dn.full_name AS dean_name, w.full_name AS warden_name, x.applications, x.approved, x.last_exit,
             count(*) OVER () AS total_count

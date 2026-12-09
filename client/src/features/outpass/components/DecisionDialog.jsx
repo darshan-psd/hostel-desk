@@ -18,7 +18,7 @@ export default function DecisionDialog({ outpass, decision, onClose, onDone }) {
         approve
           ? stage.next
             ? `${who}, ${outpass.outpassNumber}. The ${stage.next} reviews it next.`
-            : `${who}, ${outpass.outpassNumber}. This is the last approval. The Hostel Warden is informed and the student can generate the outpass.`
+            : `${who}, ${outpass.outpassNumber}. This is the final approval. Check the student, hostel and room details first; the student is then notified and can generate the outpass.`
           : `${who}, ${outpass.outpassNumber}. This ends the application. The student sees your remarks.`
       }
       label={approve ? 'Remarks (optional)' : 'Reason for the rejection'}

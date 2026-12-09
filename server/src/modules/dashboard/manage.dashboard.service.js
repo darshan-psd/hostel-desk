@@ -35,6 +35,13 @@ async function scoped(scope, sql, extra = []) {
 
 const toMap = (rows, key, keys) => Object.fromEntries(keys.map((k) => [k, rows.find((row) => row[key] === k)?.total ?? 0]));
 
+/** Open (pending) and resolved complaints in a console user's scope, for the warden's combined dashboard. */
+export async function complaintCounts(scope) {
+  const [row] = await scoped(scope, `SELECT count(*) FILTER (WHERE is_open) AS pending,
+    count(*) FILTER (WHERE status = ANY('{${DONE_STATUSES.join(',')}}'::text[])) AS resolved FROM scoped`);
+  return { pending: Number(row.pending), resolved: Number(row.resolved) };
+}
+
 export async function getManageDashboard(user, scope) {
   const tz = env.APP_TIMEZONE;
   const [cards, statusRows, priorityRows, categories, departments, hostels, monthly, urgent, slowest] = await Promise.all([

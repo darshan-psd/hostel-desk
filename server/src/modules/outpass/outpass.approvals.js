@@ -31,10 +31,10 @@ async function assertStillAssigned(db, outpass, level, approval, actor) {
   }
 }
 
-/** Mentor, HOD or Dean decision. */
+/** Mentor, HOD, Dean or Hostel Warden decision. */
 export async function decide(actor, id, { decision, remarks }) {
   const level = levelForRole(actor.role);
-  if (!level) throw ApiError.forbidden('Only the assigned Mentor, HOD or Dean can decide an outpass.', 'ACTION_NOT_ALLOWED');
+  if (!level) throw ApiError.forbidden('Only the assigned Mentor, HOD, Dean or Hostel Warden can decide an outpass.', 'ACTION_NOT_ALLOWED');
   return withTransaction(async (db) => {
     const outpass = await lockOutpass(db, id);
     const approvals = await approvalsOf(db, id);
@@ -60,7 +60,6 @@ export async function decide(actor, id, { decision, remarks }) {
       mine.id, approve ? 'APPROVED' : 'REJECTED', remarks ?? null, actor.fullName,
     ]);
 
-    let result = {};
     if (!approve) {
       await db.query("UPDATE outpass_approvals SET status = 'CLOSED' WHERE outpass_id = $1 AND status = 'WAITING'", [id]);
       await db.query('UPDATE outpass_requests SET status = $2, current_approval_level = NULL, rejected_at = now() WHERE id = $1', [id, level.rejected]);
@@ -76,11 +75,10 @@ export async function decide(actor, id, { decision, remarks }) {
         "UPDATE outpass_requests SET status = 'APPROVED', current_approval_level = NULL, final_approved_at = now(), final_approved_by = $2 WHERE id = $1",
         [id, actor.id],
       );
-      result = await notify.finallyApproved(db, outpass);
-      await audit(db, actor, 'warden.notified', { outpassId: id, wardens: result.wardensInformed });
+      await notify.finallyApproved(db, outpass);
     }
     await audit(db, actor, `${level.role}.${approve ? 'approved' : 'rejected'}`, { outpassId: id, from: outpass.status, to: approve ? level.approved : level.rejected, remarks: remarks ?? null });
-    return { status: approve ? level.approved : level.rejected, ...result };
+    return { status: approve ? level.approved : level.rejected };
   });
 }
 
@@ -203,7 +201,7 @@ export async function blockedApplications(db = pool) {
        JOIN student_outpass_authorities v ON v.student_id = o.student_id
       WHERE NOT (u.is_active AND u.deleted_at IS NULL)
          OR (a.reassigned_by IS NULL
-             AND a.approver_id IS DISTINCT FROM CASE a.approval_level WHEN 1 THEN v.mentor_id WHEN 2 THEN v.hod_id ELSE v.dean_id END)
+             AND a.approver_id IS DISTINCT FROM CASE a.approval_level WHEN 1 THEN v.mentor_id WHEN 2 THEN v.hod_id WHEN 3 THEN v.dean_id ELSE v.warden_id END)
       ORDER BY o.id LIMIT 100`,
   );
   return rows.map((row) => ({

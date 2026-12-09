@@ -2,6 +2,21 @@
 
 Tracks every requirement from the project brief. ✅ done · ⚠️ done with a noted limitation
 
+## Warden approval stage and Warden Portal (2026-12-09)
+
+Brief: "Warden Portal Implementation, Approval Workflow & Full System Quality Audit". Workflow is now Student → Mentor → HOD → Dean → **Hostel Warden** → outpass generation.
+
+| Item | Status |
+|---|---|
+| Migration `009_outpass_warden_approval.sql` (+ manual `.down.sql`): `PENDING_WARDEN`, `REJECTED_BY_WARDEN`, level-4 `WARDEN` approvals, DB trigger enforces the 4-stage order; undecided applications get a WAITING warden stage | VERIFIED (tests, applied to dev DB after backup `backups/hostel_desk-2026-12-09T05-34-52-757Z.dump`) |
+| Server state machine: warden decide/reject via `PATCH /api/warden/outpasses/:id/approve|reject`, row lock + transaction, duplicate/concurrent decisions → 409, other-hostel warden → 404, admin can reassign the warden stage | VERIFIED (`server/tests/outpass.test.js`) |
+| Notifications: submission → Mentor, each approval → next approver + student progress, Dean → Warden, Warden → student, rejection at any stage → student; deduplicated; email via existing outbox | VERIFIED (tests) |
+| PDF: 4 approvals listed; legacy 3-approval outpasses still generate | VERIFIED (tests) |
+| Warden Portal: Warden Dashboard (hostel students, pending/approved/rejected/currently valid outpasses, upcoming exits, pending/resolved complaints, recent queue, hostel-wise + monthly charts), Student Management, Outpass Requests, Approved, Rejected, Hostel Complaints, Notifications, Reports, Profile | IMPLEMENTED, TESTED (unit/build); not clicked through in a browser |
+| Admin: "Pending Warden Approval" list and card, warden approval column | IMPLEMENTED, TESTED (build) |
+
+Status naming: the brief's single `REJECTED` is kept as four stage-specific statuses (`REJECTED_BY_MENTOR` … `REJECTED_BY_WARDEN`), which existing data, reports and filters already use.
+
 ## DSU GatePass: student outpasses (2026-12-08)
 
 Brief: "MASTER PROMPT — DSU GATEPASS WITH DEAN APPROVAL PORTAL". Workflow: Student → Mentor → HOD → Dean → warden informed → student generates the outpass.

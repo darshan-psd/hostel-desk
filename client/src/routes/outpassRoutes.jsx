@@ -29,7 +29,7 @@ export const studentOutpassRoutes = [
   { path: 'outpasses/tracking', element: <TrackOutpassPage /> },
   { path: 'outpasses/generate', element: <GenerateOutpassPage /> },
   list('', 'My Applications', undefined, 'Everything you have applied for, and your drafts.', 'You have not applied for an outpass yet'),
-  list('approved', 'Approved Outpasses', { view: 'approved' }, 'Approved by your Mentor, the HOD and the Dean.', 'No approved outpasses yet'),
+  list('approved', 'Approved Outpasses', { view: 'approved' }, 'Approved by your Mentor, HOD, Dean and Hostel Warden.', 'No approved outpasses yet'),
   list('history', 'Outpass History', { view: 'history' }, 'Applications that are decided, cancelled or expired.', 'No finished applications yet'),
   { path: 'outpasses/:id/edit', element: <ApplyOutpassPage /> },
   detail,
@@ -51,15 +51,19 @@ const approverRoutes = ({ students, pending, forwardedTo, reports }) => [
 export const mentorRoutes = approverRoutes({ students: 'Assigned Students', pending: 'Pending Approvals', forwardedTo: 'HOD', reports: 'Reports' });
 export const hodRoutes = approverRoutes({ students: 'Department Students', pending: 'Pending HOD Approvals', forwardedTo: 'Dean', reports: 'Reports' });
 export const deanRoutes = [
-  ...approverRoutes({ students: 'Students', pending: 'Pending Final Approvals', reports: 'Department Reports' }),
+  ...approverRoutes({ students: 'Students', pending: 'Pending Dean Approvals', forwardedTo: 'Hostel Warden', reports: 'Department Reports' }),
   { path: 'departments', element: <DeanDepartmentsPage /> },
   { path: 'outpass-analytics', element: <OutpassAnalyticsPage /> },
 ];
 
-/** Information only: no route here approves, rejects or edits. */
+/** The warden gives the final approval, and oversees every approved outpass of their hostels. */
 export const wardenOutpassRoutes = [
   { path: 'outpass', element: <OutpassDashboardPage /> },
-  list('', 'Approved Outpasses', undefined, 'Outpasses the Dean approved for students in your hostels.', 'No approved outpasses yet'),
+  list('', 'All Outpasses', undefined, 'Applications that reached you, and every approved outpass of your hostels.', 'No outpasses yet'),
+  list('pending', 'Outpass Requests', { view: 'pending' }, 'Approved by the Mentor, HOD and Dean, waiting for your final decision. The longest wait comes first.', 'Nothing is waiting for you'),
+  list('approved', 'Approved Outpasses', { view: 'approved' }, 'Finally approved outpasses of your hostels, including expired or revoked ones.', 'No approved outpasses yet'),
+  list('rejected', 'Rejected Outpasses', { view: 'rejected' }, 'Applications you rejected.', 'You have not rejected any'),
+  list('valid', 'Currently Valid Outpasses', { view: 'valid' }, 'Approved outpasses whose return time has not passed yet.', 'No valid outpasses right now'),
   { path: 'outpasses/students', element: <OutpassStudentsPage title="Student Outpass History" description="Choose a student to see their approved outpasses." /> },
   { path: 'outpasses/notifications', element: <WardenNoticesPage /> },
   { path: 'outpass-reports', element: <OutpassReportsPage title="Hostel Reports" initial="hostel" /> },
@@ -73,10 +77,11 @@ export const adminOutpassRoutes = [
   list('pending-mentor', 'Pending Mentor Approval', { status: 'PENDING_MENTOR' }),
   list('pending-hod', 'Pending HOD Approval', { status: 'PENDING_HOD' }),
   list('pending-dean', 'Pending Dean Approval', { status: 'PENDING_DEAN' }),
-  list('approved', 'Approved Outpasses', { view: 'approved' }, 'Finally approved by the Dean, including those that have expired or were revoked since.'),
+  list('pending-warden', 'Pending Warden Approval', { status: 'PENDING_WARDEN' }),
+  list('approved', 'Approved Outpasses', { view: 'approved' }, 'Finally approved by the Hostel Warden (or by the Dean, before the warden stage), including those that have expired or were revoked since.'),
   list('rejected', 'Rejected Applications', { view: 'rejected' }),
   list('generated', 'Generated Outpasses', { documentStatus: 'GENERATED' }),
-  list('warden-notifications', 'Warden Notifications', { wardenStatus: 'ANY' }, 'Approved outpasses whose warden was informed, with the delivery state.'),
+  list('warden-notifications', 'Warden Notifications', { wardenStatus: 'ANY' }, 'Outpasses approved before the warden stage existed, whose warden was informed, with the delivery state.'),
   { path: 'outpass-students', element: <OutpassStudentsPage incomplete title="Students with Missing Approvers" description="They can't submit an outpass until every approver, the department and the room are set." /> },
   { path: 'outpass-assignments', element: <AssignmentsPage /> },
   { path: 'outpass-policies', element: <OutpassPoliciesPage /> },

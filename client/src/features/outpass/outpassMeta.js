@@ -8,10 +8,12 @@ export const OUTPASS_STATUS = Object.freeze({
   PENDING_MENTOR: { label: 'Pending Mentor', tone: 'amber' },
   PENDING_HOD: { label: 'Pending HOD', tone: 'orange' },
   PENDING_DEAN: { label: 'Pending Dean', tone: 'violet' },
+  PENDING_WARDEN: { label: 'Pending Warden', tone: 'blue' },
   APPROVED: { label: 'Approved', tone: 'green' },
   REJECTED_BY_MENTOR: { label: 'Rejected by Mentor', tone: 'red' },
   REJECTED_BY_HOD: { label: 'Rejected by HOD', tone: 'red' },
   REJECTED_BY_DEAN: { label: 'Rejected by Dean', tone: 'red' },
+  REJECTED_BY_WARDEN: { label: 'Rejected by Warden', tone: 'red' },
   CANCELLED: { label: 'Cancelled', tone: 'gray' },
   EXPIRED: { label: 'Expired', tone: 'slate' },
   REVOKED: { label: 'Revoked', tone: 'rose' },
@@ -22,7 +24,7 @@ export const APPROVAL_STATUS = Object.freeze({
   REJECTED: { label: 'Rejected', tone: 'red' },
   CLOSED: { label: 'Not needed', tone: 'gray' },
 });
-/** Delivery of the warden's notification. Nothing waits for it. */
+/** Delivery of the legacy "warden informed" notification (outpasses approved before the warden stage). */
 export const NOTICE_STATUS = Object.freeze({
   PENDING: { label: 'Sending', tone: 'amber' },
   SENT: { label: 'Sent', tone: 'blue' },
@@ -37,7 +39,8 @@ export const EMAIL_STATUS = Object.freeze({ pending: 'Email queued', sent: 'Emai
 export const STAGES = Object.freeze([
   { level: 1, role: ROLES.MENTOR, label: 'Mentor', next: 'HOD', status: 'PENDING_MENTOR' },
   { level: 2, role: ROLES.HOD, label: 'HOD', next: 'Dean', status: 'PENDING_HOD' },
-  { level: 3, role: ROLES.DEAN, label: 'Dean', next: null, status: 'PENDING_DEAN' },
+  { level: 3, role: ROLES.DEAN, label: 'Dean', next: 'Hostel Warden', status: 'PENDING_DEAN' },
+  { level: 4, role: ROLES.WARDEN, label: 'Hostel Warden', next: null, status: 'PENDING_WARDEN' },
 ]);
 export const stageOf = (role) => STAGES.find((stage) => stage.role === role);
 

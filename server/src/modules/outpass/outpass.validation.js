@@ -56,7 +56,7 @@ export const approveSchema = z.object({ remarks: optionalText(1000) });
 export const rejectSchema = z.object({ remarks: requiredText('the reason for the rejection', 5, 1000) });
 export const cancelSchema = z.object({ reason: optionalText(500) });
 export const revokeSchema = z.object({ reason: requiredText('the reason', 5, 1000) });
-export const reassignSchema = z.object({ role: z.enum(ACADEMIC_ROLES, { error: 'Choose a stage' }), facultyId: id, reason: requiredText('the reason', 5, 500) });
+export const reassignSchema = z.object({ role: z.enum([...ACADEMIC_ROLES, 'warden'], { error: 'Choose a stage' }), facultyId: id, reason: requiredText('the reason', 5, 500) });
 
 // ─── Administration ─────────────────────────────────────────────────────────
 const schoolCode = z.string({ error: 'Enter a code' }).trim().toUpperCase().regex(/^[A-Z0-9&-]{1,20}$/, 'Use up to 20 letters, digits, & or dashes');

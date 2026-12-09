@@ -10,6 +10,15 @@ Covers the server, the client and all six portals (student, staff, admin, warden
 
 "Live" means the bug was reproduced in the running app. "Code" means it was found by reading the source and not reproduced.
 
+## Warden approval stage (2026-12-09)
+
+| # | Sev | Finding | Resolution |
+|---|---|---|---|
+| W1 | P1 | No Warden approval: Dean's approval was final, warden only informed | Migration 009 + level-4 stage in `outpass.constants/approvals/access/query/notify/document/routes` |
+| W2 | P2 | PDF disclaimer hard-coded "Mentor, HOD and Dean" | Lists the actual approvers |
+| W3 | P2 | Test helper sent `wardenAbh` requests to `/api/wardenAbh/…` (route 404), so the cross-hostel check passed for the wrong reason | Helper fixed; check now exercises the real route |
+| W4 | P3 | Warden could not see supporting documents or approver remarks | Visible once the application reaches the warden (they now decide) |
+
 ## Bugs
 
 ### High

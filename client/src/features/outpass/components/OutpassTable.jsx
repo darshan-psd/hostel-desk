@@ -26,6 +26,7 @@ const COLUMNS = {
   mentor: approval(1, 'Mentor'),
   hod: approval(2, 'HOD'),
   dean: approval(3, 'Dean'),
+  wardenStage: approval(4, 'Warden'),
   notice: { key: 'notice', header: 'Warden notified', render: (row) => <NoticeStatus notice={row.wardenNotification} /> },
   status: { key: 'status', header: 'Status', render: (row) => <OutpassStatus status={row.status} size="sm" /> },
 };
@@ -34,8 +35,8 @@ const BY_ROLE = {
   mentor: ['reference', 'student', 'department', 'type', 'destination', 'exit', 'return', 'submitted', 'status'],
   hod: ['reference', 'student', 'department', 'type', 'mentor', 'exit', 'return', 'submitted', 'status'],
   dean: ['reference', 'student', 'department', 'hostel', 'type', 'mentor', 'hod', 'submitted', 'exit', 'return', 'status'],
-  warden: ['reference', 'student', 'department', 'hostel', 'type', 'destination', 'exit', 'return', 'mentor', 'hod', 'dean', 'notice', 'status'],
-  admin: ['reference', 'student', 'department', 'hostel', 'type', 'mentor', 'hod', 'dean', 'notice', 'exit', 'return', 'status'],
+  warden: ['reference', 'student', 'department', 'hostel', 'type', 'destination', 'exit', 'return', 'mentor', 'hod', 'dean', 'status'],
+  admin: ['reference', 'student', 'department', 'hostel', 'type', 'mentor', 'hod', 'dean', 'wardenStage', 'exit', 'return', 'status'],
 };
 
 /** Outpasses with the columns and actions of the signed-in role. Rows open the details. */
@@ -86,7 +87,7 @@ export default function OutpassTable({ onChanged, compact = false, ...table }) {
       </div>
     ),
   };
-  const keys = compact ? BY_ROLE[role].filter((key) => !['hostel', 'department', 'submitted', 'notice', 'mentor', 'hod', 'dean', 'destination'].includes(key)) : BY_ROLE[role];
+  const keys = compact ? BY_ROLE[role].filter((key) => !['hostel', 'department', 'submitted', 'notice', 'mentor', 'hod', 'dean', 'wardenStage', 'destination'].includes(key)) : BY_ROLE[role];
 
   return (
     <>

@@ -2,6 +2,13 @@
 
 Plan for the "Hostel Help Desk — Complete System Upgrade" brief, based on the codebase as it stood on 2026-12-05. Status is tracked in [PROGRESS.md](PROGRESS.md), test coverage in [CHECKLIST.md](CHECKLIST.md).
 
+## Warden approval stage (2026-12-09)
+
+1. Migration 009 (additive): statuses, level-4 role check, trigger order, backfill WAITING warden stage for undecided applications.
+2. Server: `LEVELS` gains the warden; `FACULTY_LEVELS` keeps assignment code unchanged; warden visibility = own stage ∪ approved in hostel scope.
+3. Client: statuses, `STAGES`, warden routes/nav/dashboard, admin pending-warden list.
+4. Tests, docs. Done — see PROGRESS.md.
+
 ## Starting point (audit)
 
 - **Stack:** React 19 + Vite + Tailwind client; Express 5 (ESM) + Zod + `pg` (plain SQL) API; PostgreSQL with checksummed, numbered migrations; JWT access tokens + rotating refresh cookies; nodemailer with an outbox (`notification_deliveries`).

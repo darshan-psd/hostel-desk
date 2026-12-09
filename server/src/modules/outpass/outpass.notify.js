@@ -1,7 +1,7 @@
 import { ROLES } from '../../constants/roles.js';
 import { notifyAdmins, notifyUsers } from '../notifications/notifications.service.js';
 import { formatInstitutionDateTime } from '../../utils/time.js';
-import { LEVELS, WARDEN_TYPE } from './outpass.constants.js';
+import { LEVELS } from './outpass.constants.js';
 
 /**
  * Outpass notifications use the shared notification tables and email outbox.
@@ -46,7 +46,7 @@ export async function activeWardens(db, outpass) {
 }
 
 export function awaitingApproval(db, outpass, level, approverId) {
-  const previous = level.level === 1 ? '' : ` Approved so far by: ${LEVELS.slice(0, level.level - 1).map((l) => l.label).join(' and ')}.`;
+  const previous = level.level === 1 ? '' : ` Approved so far by: ${LEVELS.slice(0, level.level - 1).map((l) => l.label).join(', ')}.`;
   return send(db, outpass, [{ userId: approverId, role: level.role }], {
     type: 'outpass.awaiting_approval',
     key: `awaiting:${level.level}`,
@@ -73,36 +73,13 @@ export function rejected(db, outpass, level, remarks) {
   });
 }
 
-/**
- * Dean's approval: inform the wardens, then the student. The student is told
- * the warden was informed only if that notification was really stored.
- * @returns {Promise<{ wardensInformed: number }>}
- */
-export async function finallyApproved(db, outpass) {
-  const s = outpass.snapshot;
-  const wardens = await send(db, outpass, await activeWardens(db, outpass), {
-    type: WARDEN_TYPE,
-    title: `New approved outpass: ${s.studentName}`,
-    message:
-      `New approved outpass: ${s.studentName}, Roll No. ${s.registerNumber}, Room ${s.roomNumber}. The Mentor, HOD and Dean have approved this application. ` +
-      `Authorized exit: ${formatInstitutionDateTime(outpass.requested_exit_at)}. Expected return: ${formatInstitutionDateTime(outpass.requested_return_at)}. ` +
-      'Please review the approved outpass details in your Hostel Warden Portal.',
-  });
-  await send(db, outpass, student(outpass), {
+/** The Hostel Warden's final approval: the student may now generate the outpass. */
+export function finallyApproved(db, outpass) {
+  return send(db, outpass, student(outpass), {
     type: 'outpass.approved',
     title: `Outpass ${outpass.outpass_number} approved`,
-    message: `Your outpass has been approved by your Mentor, HOD and Dean. ${wardens.length ? 'Your Hostel Warden has been informed through the portal. ' : ''}You can now generate and download your official outpass.`,
+    message: `Your outpass has been approved by your ${LEVELS.map((l) => l.label).join(', ')}. You can now generate and download your official outpass.`,
   });
-  if (!wardens.length) {
-    await notifyAdmins(db, {
-      type: 'outpass.missing_assignment',
-      title: `No active warden for ${s.hostelName}`,
-      message: `Outpass ${outpass.outpass_number} was approved, but no active warden covers ${s.hostelName}, ${s.blockName}. Assign one under Management Users.`,
-      link: `/admin/outpasses/${outpass.id}`,
-      dedupeKey: `outpass:${outpass.id}:no_warden`,
-    });
-  }
-  return { wardensInformed: wardens.length };
 }
 
 export async function generated(db, outpass, { informWarden }) {

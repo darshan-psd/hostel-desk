@@ -23,7 +23,7 @@ import { OutpassStatus, OutpassTimeline } from '../components/OutpassUI.jsx';
 import { useOutpassPortal, when } from '../outpassMeta.js';
 
 const NOTES = {
-  APPROVED: ['success', 'Approved by the Mentor, the HOD and the Dean.'],
+  APPROVED: ['success', 'Approved by the Mentor, HOD, Dean and Hostel Warden.'],
   EXPIRED: ['info', 'The authorised period has ended.'],
   CANCELLED: ['info', 'The student cancelled this application.'],
   REVOKED: ['error', 'This outpass was revoked and is no longer valid.'],
@@ -130,25 +130,23 @@ export default function OutpassDetailPage() {
             </CardBody>
           </Card>
 
-          {role !== 'warden' && (
-            <Card>
-              <CardHeader title="Supporting documents" icon={Paperclip} />
-              <CardBody>
-                {outpass.attachments.length ? (
-                  <ul className="space-y-2">
-                    {outpass.attachments.map((file) => (
-                      <li key={file.id} className="flex items-center gap-3 rounded-lg border border-slate-200 px-3 py-2">
-                        <FileText className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
-                        <span className="min-w-0 flex-1 truncate text-sm text-slate-800">{file.name}</span>
-                        <span className="text-xs text-slate-500">{formatBytes(file.size)}</span>
-                        <Button size="sm" variant="ghost" loading={busy === `f${file.id}`} aria-label={`Download ${file.name}`} onClick={() => run(`f${file.id}`, () => outpassApi.attachment(outpass.id, file))}>Download</Button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : <p className="text-sm text-slate-500">No documents were attached.</p>}
-              </CardBody>
-            </Card>
-          )}
+          <Card>
+            <CardHeader title="Supporting documents" icon={Paperclip} />
+            <CardBody>
+              {outpass.attachments.length ? (
+                <ul className="space-y-2">
+                  {outpass.attachments.map((file) => (
+                    <li key={file.id} className="flex items-center gap-3 rounded-lg border border-slate-200 px-3 py-2">
+                      <FileText className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate text-sm text-slate-800">{file.name}</span>
+                      <span className="text-xs text-slate-500">{formatBytes(file.size)}</span>
+                      <Button size="sm" variant="ghost" loading={busy === `f${file.id}`} aria-label={`Download ${file.name}`} onClick={() => run(`f${file.id}`, () => outpassApi.attachment(outpass.id, file))}>Download</Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-sm text-slate-500">No documents were attached.</p>}
+            </CardBody>
+          </Card>
 
           {!isStudent && (
             <Card>

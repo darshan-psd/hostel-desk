@@ -44,7 +44,7 @@ export default function GenerateOutpassPage() {
       <PageHeader title="Generate Outpass" description="Generate the official document once the Dean has approved, then download or print it." />
       {error ? <Card><ErrorState onRetry={reload} /></Card> : !data ? <Skeleton className="h-56 w-full" /> : (
         <div className="space-y-8">
-          {data.valid.length ? grid(data.valid) : <Card><EmptyState compact icon={TicketCheck} title="No approved outpass to generate" description="An outpass appears here after the Dean's final approval." /></Card>}
+          {data.valid.length ? grid(data.valid) : <Card><EmptyState compact icon={TicketCheck} title="No approved outpass to generate" description="An outpass appears here after the Hostel Warden's final approval." /></Card>}
           {data.pending.length > 0 && <section><h2 className="mb-3 text-sm font-semibold text-slate-700">Still in approval</h2>{grid(data.pending)}</section>}
         </div>
       )}

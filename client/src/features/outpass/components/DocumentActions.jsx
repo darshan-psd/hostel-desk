@@ -6,7 +6,7 @@ import { useToast } from '@/hooks/useToast.js';
 import { getErrorMessage } from '@/utils/errors.js';
 import { useOutpassPortal } from '../outpassMeta.js';
 
-const AWAITING = 'Awaiting final approval from Dean.';
+const AWAITING = 'Awaiting final approval from the Hostel Warden.';
 
 /** Generate, then download or print, the official document. Generating stays disabled until the Dean has approved. */
 export default function DocumentActions({ outpass, onChanged, fullWidth = false }) {

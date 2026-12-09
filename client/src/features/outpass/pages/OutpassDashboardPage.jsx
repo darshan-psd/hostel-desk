@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, BellDot, Building2, CalendarClock, CircleCheckBig, CircleX, Clock, FileCheck2, Forward, GraduationCap, Hourglass, Plus, TicketCheck, Timer, UsersRound,
+  BadgeCheck, Building2, CalendarClock, CircleCheckBig, CircleX, ClipboardCheck, ClipboardList, Clock, DoorOpen, FileCheck2, Forward, GraduationCap, Hourglass, Plus, TicketCheck, Timer, UsersRound,
 } from 'lucide-react';
 import StatCard from '@/components/dashboard/StatCard.jsx';
 import Button from '@/components/ui/Button.jsx';
@@ -21,6 +21,7 @@ const CARDS = {
     ['Pending Mentor', d.summary.pendingMentor, Clock, 'amber', withQuery(list, { status: 'PENDING_MENTOR' })],
     ['Pending HOD', d.summary.pendingHod, Hourglass, 'orange', withQuery(list, { status: 'PENDING_HOD' })],
     ['Pending Dean', d.summary.pendingDean, Hourglass, 'violet', withQuery(list, { status: 'PENDING_DEAN' })],
+    ['Pending Warden', d.summary.pendingWarden, Hourglass, 'blue', withQuery(list, { status: 'PENDING_WARDEN' })],
     ['Approved', d.summary.approved, CircleCheckBig, 'green', `${list}/approved`],
     ['Rejected', d.summary.rejected, CircleX, 'red', withQuery(list, { view: 'rejected' })],
     ['Generated', d.summary.generated, FileCheck2, 'teal', withQuery(list, { documentStatus: 'GENERATED' })],
@@ -49,30 +50,32 @@ const CARDS = {
     ['Average approval time', fmtHours(d.summary.avgHours), Timer, 'violet', undefined, 'Submission to final approval'],
     ['Total applications', d.summary.total, TicketCheck, 'brand', list, 'That reached you'],
   ],
-  warden: (d, list) => [
-    ['Assigned hostel students', d.students, UsersRound, 'brand', `${list}/students`],
-    ['Newly approved', d.newlyApproved, BadgeCheck, 'green', withQuery(list, { approvedFrom: d.newSince }), 'In the last 7 days'],
-    ['Total approved', d.summary.approved, CircleCheckBig, 'green', list],
-    ['Unread notifications', d.unread, BellDot, 'amber', withQuery(list, { wardenStatus: 'UNREAD' })],
-    ['Acknowledged notifications', d.acknowledged, TicketCheck, 'teal', withQuery(list, { wardenStatus: 'ACKNOWLEDGED' })],
-    ['Upcoming authorized outpasses', d.upcoming, CalendarClock, 'violet', withQuery(list, { view: 'upcoming' })],
+  warden: (d, list, base) => [
+    ['Hostel students', d.students, UsersRound, 'brand', `${list}/students`],
+    ['Pending approvals', d.summary.pending, Clock, 'amber', `${list}/pending`, 'Approved by the Dean, waiting for you'],
+    ['Approved outpasses', d.summary.approved, CircleCheckBig, 'green', `${list}/approved`],
+    ['Rejected outpasses', d.summary.rejected, CircleX, 'red', `${list}/rejected`, 'Rejected by you'],
+    ['Currently valid', d.validNow, DoorOpen, 'teal', `${list}/valid`, 'Approved, return time not yet passed'],
+    ['Upcoming exits', d.upcoming, CalendarClock, 'violet', withQuery(`${list}/approved`, { view: 'upcoming' })],
+    ['Pending complaints', d.complaints?.pending, ClipboardList, 'orange', withQuery(`${base}/complaints`, { group: 'open' })],
+    ['Resolved complaints', d.complaints?.resolved, ClipboardCheck, 'green', withQuery(`${base}/complaints`, { group: 'resolved' })],
   ],
 };
 const INTRO = {
-  student: 'Apply for an outpass and follow it from your Mentor to the Dean.',
+  student: 'Apply for an outpass and follow it from your Mentor, HOD and Dean to your Hostel Warden.',
   mentor: 'Outpass applications of the students assigned to you.',
   hod: 'Applications your department’s mentors have approved.',
   dean: 'Applications approved by the Mentor and the HOD, waiting for your final decision.',
-  warden: 'Approved outpasses of the students in your hostels. These are for your information; nothing waits for you.',
+  warden: 'Give the final approval to applications the Dean has approved, and oversee your hostels’ outpasses and complaints.',
 };
-const RECENT = { student: ['Recent applications', ''], warden: ['Latest approved outpasses', ''] };
+const RECENT = { student: ['Recent applications', ''] };
 
 /** Outpass overview of the student, mentor, HOD, dean and warden portals. Each card opens the list it counts. */
 export default function OutpassDashboardPage() {
   const { user, role, api, base, stage } = useOutpassPortal();
   useDocumentTitle(stage ? `${stage.label} dashboard` : 'Outpass dashboard');
   const { data, loading, error, reload } = useAsync((signal) => api.dashboard({ signal }), [api]);
-  const charts = useAsync((signal) => (role === 'dean' ? api.analytics({}, { signal }) : Promise.resolve(null)), [api]);
+  const charts = useAsync((signal) => (['dean', 'warden'].includes(role) ? api.analytics({}, { signal }) : Promise.resolve(null)), [api]);
   const list = `${base}/outpasses`;
   const cards = CARDS[role](data ?? { summary: {} }, list, base);
   const [title, path] = RECENT[role] ?? ['Waiting for your decision', '/pending'];
@@ -99,6 +102,7 @@ export default function OutpassDashboardPage() {
                 action: role === 'student' ? <Button to={`${list}/new`} leftIcon={Plus}>Apply Outpass</Button> : undefined }} />
           </Card>
           {role === 'dean' && <OutpassCharts {...charts} onRetry={charts.reload} show={['departments', 'decisions', 'monthly']} />}
+          {role === 'warden' && <OutpassCharts {...charts} onRetry={charts.reload} show={['hostels', 'decisions', 'monthly']} />}
         </div>
       )}
     </>

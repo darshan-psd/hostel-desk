@@ -12,7 +12,7 @@ import { addDaysIso, todayIso } from '../src/utils/time.js';
 import { bearer, countStoredFiles, loginAs, makePng } from './helpers/fixtures.js';
 import { resetTestDatabase } from './helpers/testDb.js';
 
-/** DSU GatePass: Student → Mentor → HOD → Dean → warden informed → document. */
+/** DSU GatePass: Student → Mentor → HOD → Dean → Hostel Warden → document. */
 const app = createApp();
 const tokens = {};
 const ids = {};
@@ -46,11 +46,11 @@ async function submitted(who = 'student', fields) {
   assert.equal(res.status, 201, JSON.stringify(res.body));
   return res.body.data.id;
 }
-const approve = (who, id, remarks) => api.patch(who, `/api/${who.replace(/It$/, '')}/outpasses/${id}/approve`, { remarks });
-const reject = (who, id, remarks = 'Exams are scheduled on these days') => api.patch(who, `/api/${who.replace(/It$/, '')}/outpasses/${id}/reject`, { remarks });
+const approve = (who, id, remarks) => api.patch(who, `/api/${who.replace(/(It|Abh)$/, '')}/outpasses/${id}/approve`, { remarks });
+const reject = (who, id, remarks = 'Exams are scheduled on these days') => api.patch(who, `/api/${who.replace(/(It|Abh)$/, '')}/outpasses/${id}/reject`, { remarks });
 async function approvedOutpass() {
   const id = await submitted();
-  for (const who of ['mentor', 'hod', 'dean']) assert.equal((await approve(who, id)).status, 200);
+  for (const who of ['mentor', 'hod', 'dean', 'warden']) assert.equal((await approve(who, id)).status, 200, who);
   return id;
 }
 const statusOf = async (id) => (await one('SELECT status FROM outpass_requests WHERE id = $1', [id])).status;
@@ -85,7 +85,7 @@ describe('application', () => {
     const o = res.body.data;
     assert.match(o.outpassNumber, /^DSU-OP-\d{4}-\d{6}$/);
     assert.equal(o.status, 'PENDING_MENTOR');
-    assert.deepEqual(o.approvals.map((a) => [a.role, a.status]), [['MENTOR', 'PENDING'], ['HOD', 'WAITING'], ['DEAN', 'WAITING']]);
+    assert.deepEqual(o.approvals.map((a) => [a.role, a.status]), [['MENTOR', 'PENDING'], ['HOD', 'WAITING'], ['DEAN', 'WAITING'], ['WARDEN', 'WAITING']]);
     const queue = await api.get('mentor', '/api/mentor/outpasses/pending');
     assert.ok(queue.body.data.some((row) => row.id === o.id));
     for (const [who, url] of [['hod', '/api/hod/outpasses'], ['dean', '/api/dean/outpasses'], ['warden', '/api/warden/outpasses']]) {
@@ -136,12 +136,13 @@ describe('application', () => {
     assert.equal((await api.get('mentor', url)).status, 200);
     for (const who of ['studentIt', 'mentorIt', 'hod', 'warden']) assert.equal((await api.get(who, url)).status, 404, who);
     assert.equal((await request(app).get(url)).status, 401);
-    // After the final approval the warden sees the outpass, but still not the student's documents.
+    // Once the application reaches the warden, the warden reviews the documents too; other wardens still can't.
     for (const who of ['mentor', 'hod', 'dean']) assert.equal((await approve(who, id)).status, 200, who);
     const seen = await api.get('warden', `/api/warden/outpasses/${id}`);
     assert.equal(seen.status, 200);
-    assert.ok(!seen.body.data.attachments?.length);
-    assert.equal((await api.get('warden', url)).status, 404);
+    assert.equal(seen.body.data.attachments.length, 1);
+    assert.equal((await api.get('warden', url)).status, 200);
+    assert.equal((await api.get('wardenAbh', url)).status, 404);
   });
 
   it('keeps drafts private, editable and deletable; a submitted application is neither', async () => {
@@ -161,7 +162,7 @@ describe('application', () => {
 });
 
 describe('approval workflow', () => {
-  it('runs Mentor → HOD → Dean, persists both final notifications and lets the student generate', async () => {
+  it('runs Mentor → HOD → Dean → Warden, notifies every stage and lets the student generate', async () => {
     const id = await submitted();
     const m = await approve('mentor', id, 'Parents informed');
     assert.equal(m.status, 200, JSON.stringify(m.body));
@@ -169,28 +170,32 @@ describe('approval workflow', () => {
     const h = await approve('hod', id);
     assert.equal(h.body.data.status, 'PENDING_DEAN');
     assert.equal(h.body.data.approvals[0].remarks, 'Parents informed');
-    assert.equal((await api.post('student', `/api/outpasses/${id}/generate`)).body.error.message, 'Awaiting final approval from Dean.');
+    assert.equal((await api.post('student', `/api/outpasses/${id}/generate`)).body.error.message, 'Awaiting final approval (Pending Dean approval).');
     assert.equal((await api.get('student', `/api/outpasses/${id}/download`)).status, 409);
     const d = await approve('dean', id);
-    assert.equal(d.body.data.status, 'APPROVED');
-    assert.equal(d.body.message, 'Outpass approved successfully. The student and assigned Hostel Warden have been notified in the portal.');
+    assert.equal(d.body.data.status, 'PENDING_WARDEN');
+    assert.equal(d.body.message, 'Approved and forwarded to the Hostel Warden.');
+    assert.equal((await api.post('student', `/api/outpasses/${id}/generate`)).body.error.code, 'OUTPASS_NOT_APPROVED');
+    const w = await approve('warden', id, 'Room verified');
+    assert.equal(w.status, 200, JSON.stringify(w.body));
+    assert.equal(w.body.data.status, 'APPROVED');
+    assert.equal(w.body.message, 'Outpass approved. The student has been notified and can now generate the official outpass.');
+    assert.equal((await approve('warden', id)).status, 409); // a second click changes nothing
 
-    const notes = (await pool.query('SELECT n.type, n.message, x.recipient_role FROM outpass_notifications x JOIN notifications n ON n.id = x.notification_id WHERE x.outpass_id = $1 ORDER BY x.id', [id])).rows;
-    const student = notes.find((n) => n.type === 'outpass.approved');
-    assert.equal(student.message, 'Your outpass has been approved by your Mentor, HOD and Dean. Your Hostel Warden has been informed through the portal. You can now generate and download your official outpass.');
-    assert.match(notes.find((n) => n.type === 'outpass.warden_informed').message, /Priya Sharma, Roll No\. 22CSE1001, Room 101\. The Mentor, HOD and Dean have approved/);
+    const notes = (await pool.query('SELECT n.type, n.message, x.recipient_id, x.recipient_role FROM outpass_notifications x JOIN notifications n ON n.id = x.notification_id WHERE x.outpass_id = $1 ORDER BY x.id', [id])).rows;
+    assert.deepEqual(notes.filter((n) => n.type === 'outpass.awaiting_approval').map((n) => n.recipient_role), ['mentor', 'hod', 'dean', 'warden']);
+    assert.equal(notes.filter((n) => n.type === 'outpass.progress').length, 3);
+    assert.equal(notes.find((n) => n.type === 'outpass.approved').message, 'Your outpass has been approved by your Mentor, HOD, Dean, Hostel Warden. You can now generate and download your official outpass.');
+    assert.equal(notes.filter((n) => n.type === 'outpass.approved').length, 1);
+    assert.equal((await one("SELECT count(*) FROM outpass_audit_logs WHERE outpass_id = $1 AND action = 'warden.approved'", [id])).count, 1);
 
-    // Remarks are between the approvers and the student, wherever the warden looks.
-    const forWarden = (await api.get('warden', `/api/warden/outpasses/${id}`)).body.data;
-    assert.ok([...forWarden.approvals, ...forWarden.timeline].every((step) => !step.remarks));
-    assert.ok(!JSON.stringify((await api.get('warden', `/api/outpasses/${id}/timeline`)).body).includes('Parents informed'));
-    // The warden has not acknowledged anything; the document is still available.
     const g = await api.post('student', `/api/outpasses/${id}/generate`);
     assert.equal(g.status, 200, JSON.stringify(g.body));
     const file = await pdf('student', `/api/outpasses/${id}/download`);
     assert.equal(file.body.subarray(0, 5).toString(), '%PDF-');
     assert.equal(file.headers['content-disposition'], `attachment; filename="DSU_Outpass_22CSE1001_${g.body.data.outpassNumber}.pdf"`);
-    assert.deepEqual(g.body.data.timeline.map((t) => t.state), ['done', 'done', 'done', 'done', 'done', 'done']);
+    assert.deepEqual(g.body.data.timeline.map((t) => [t.key, t.state]), [['submitted', 'done'], ['mentor', 'done'], ['hod', 'done'], ['dean', 'done'], ['warden', 'done'], ['document', 'done']]);
+    assert.equal(g.body.data.timeline.find((t) => t.key === 'warden').remarks, 'Room verified');
   });
 
   it('refuses a stage whose turn has not come', async () => {
@@ -207,17 +212,18 @@ describe('approval workflow', () => {
   });
 
   it('stops at a rejection, which needs a reason', async () => {
-    for (const [stage, chain] of [['mentor', []], ['hod', ['mentor']], ['dean', ['mentor', 'hod']]]) {
+    for (const [stage, chain] of [['mentor', []], ['hod', ['mentor']], ['dean', ['mentor', 'hod']], ['warden', ['mentor', 'hod', 'dean']]]) {
       const id = await submitted();
       for (const who of chain) await approve(who, id);
       assert.equal((await reject(stage, id, '')).status, 422);
       const res = await reject(stage, id);
       assert.equal(res.body.data.status, `REJECTED_BY_${stage.toUpperCase()}`);
-      for (const who of ['mentor', 'hod', 'dean']) assert.notEqual((await approve(who, id)).status, 200);
+      for (const who of ['mentor', 'hod', 'dean', 'warden']) assert.notEqual((await approve(who, id)).status, 200);
       assert.equal((await api.post('student', `/api/outpasses/${id}/generate`)).status, 409);
       const seen = (await api.get('student', `/api/outpasses/${id}`)).body.data;
       assert.ok(seen.approvals.some((a) => a.remarks === 'Exams are scheduled on these days'));
-      assert.equal((await one("SELECT count(*) FROM outpass_notifications WHERE outpass_id = $1 AND notification_type = 'outpass.warden_informed'", [id])).count, 0);
+      assert.equal((await one("SELECT count(*) FROM outpass_notifications WHERE outpass_id = $1 AND notification_type = 'outpass.rejected' AND recipient_role = 'student'", [id])).count, 1);
+      assert.equal(await statusOf(id), `REJECTED_BY_${stage.toUpperCase()}`);
     }
   });
 
@@ -238,11 +244,14 @@ describe('approval workflow', () => {
     assert.equal((await approve('hodIt', id)).status, 404);
     await approve('hod', id);
     for (const who of ['warden', 'mentor', 'hod', 'admin']) assert.equal((await api.patch(who, `/api/dean/outpasses/${id}/approve`, {})).status, 403, who);
-    // No warden or admin approval route exists at all.
-    for (const [who, base] of [['warden', '/api/warden'], ['admin', '/api/admin']]) {
-      for (const action of ['approve', 'reject', 'forward']) assert.equal((await api.patch(who, `${base}/outpasses/${id}/${action}`, { remarks: 'Trying anyway' })).status, 404);
-    }
+    // The warden cannot skip the dean; the administrator has no approval route at all.
+    assert.equal((await approve('warden', id)).status, 409); // the Dean has not approved yet
+    for (const action of ['approve', 'reject', 'forward']) assert.equal((await api.patch('admin', `/api/admin/outpasses/${id}/${action}`, { remarks: 'Trying anyway' })).status, 404);
+    for (const who of ['student', 'mentor', 'dean', 'admin']) assert.equal((await api.patch(who, `/api/warden/outpasses/${id}/approve`, {})).status, 403, who);
     assert.equal(await statusOf(id), 'PENDING_DEAN');
+    await approve('dean', id);
+    assert.equal((await approve('dean', id)).status, 409);
+    assert.equal(await statusOf(id), 'PENDING_WARDEN');
   });
 
   it('refuses a dean who lost the assignment until an administrator reassigns', async () => {
@@ -334,34 +343,35 @@ describe('missing assignments', () => {
 });
 
 describe('warden portal', () => {
-  it('shows approved outpasses of the own hostel only; acknowledging changes nothing else', async () => {
-    const id = await approvedOutpass();
+  it('receives only Dean-approved applications of the own hostel and sees the full history', async () => {
+    const id = await submitted();
+    for (const who of ['mentor', 'hod']) await approve(who, id, `${who} checked`);
+    assert.equal((await api.get('warden', `/api/warden/outpasses/${id}`)).status, 404);
+    assert.equal((await approve('warden', id)).status, 409); // not at the warden yet
+    await approve('dean', id, 'dean checked');
     const seen = (await api.get('warden', `/api/warden/outpasses/${id}`)).body.data;
-    assert.equal(seen.wardenNotification.status, 'PENDING'); // email still queued, notification readable
+    assert.equal(seen.status, 'PENDING_WARDEN');
+    assert.equal(seen.can.decide, true);
+    assert.deepEqual(seen.approvals.slice(0, 3).map((a) => a.remarks), ['mentor checked', 'hod checked', 'dean checked']);
+    assert.equal(seen.student.room, '101');
+    assert.ok((await api.get('warden', '/api/warden/outpasses/pending')).body.data.some((row) => row.id === id));
+    // Another hostel's warden can neither see nor decide it.
     assert.equal((await api.get('wardenAbh', `/api/warden/outpasses/${id}`)).status, 404);
-    const noteId = seen.wardenNotification.id;
-    assert.equal((await api.patch('wardenAbh', `/api/warden/notifications/${noteId}/acknowledge`)).status, 404);
-    const status = async () => (await api.get('warden', `/api/warden/outpasses/${id}`)).body.data;
-    await api.patch('warden', `/api/warden/notifications/${noteId}/read`);
-    assert.equal((await status()).wardenNotification.status, 'READ');
-    await api.patch('warden', `/api/warden/notifications/${noteId}/acknowledge`);
-    await api.patch('warden', `/api/warden/notifications/${noteId}/acknowledge`);
-    assert.equal((await status()).wardenNotification.status, 'ACKNOWLEDGED');
-    assert.equal((await status()).status, 'APPROVED');
-    assert.equal((await one("SELECT count(*) FROM outpass_audit_logs WHERE outpass_id = $1 AND action = 'warden.acknowledged'", [id])).count, 1);
+    assert.equal((await approve('wardenAbh', id)).status, 404);
+    assert.equal((await reject('wardenAbh', id)).status, 404);
+    const note = await one("SELECT link FROM notifications WHERE user_id = $1 AND type = 'outpass.awaiting_approval' ORDER BY id DESC LIMIT 1", [ids['WRD-NGH']]);
+    assert.equal(note.link, `/warden/outpasses/${id}`);
     const board = (await api.get('warden', '/api/warden/dashboard')).body.data;
-    for (const [value, url] of [[board.acknowledged, 'wardenStatus=ACKNOWLEDGED'], [board.unread, 'wardenStatus=UNREAD'], [board.upcoming, 'view=upcoming'], [board.newlyApproved, `view=approved&approvedFrom=${board.newSince}`]]) {
+    for (const [value, url] of [[board.summary.pending, 'view=pending'], [board.summary.approved, 'view=approved'], [board.summary.rejected, 'view=rejected'], [board.validNow, 'view=valid'], [board.upcoming, 'view=upcoming']]) {
       assert.equal((await api.get('warden', `/api/warden/outpasses?${url}`)).body.meta.total, value, url);
     }
+    assert.ok(board.summary.pending >= 1);
   });
 
-  it('keeps the approval when the email fails', async () => {
+  it('keeps the approval when the email fails, and the email is retried', async () => {
     const id = await approvedOutpass();
     await pool.query(`UPDATE notification_deliveries SET status = 'failed', last_error = 'SMTP down' WHERE notification_id IN (SELECT notification_id FROM outpass_notifications WHERE outpass_id = $1)`, [id]);
     assert.equal(await statusOf(id), 'APPROVED');
-    const seen = (await api.get('admin', `/api/admin/outpasses/${id}`)).body.data;
-    assert.equal(seen.wardenNotification.status, 'FAILED');
-    assert.equal(seen.wardenNotification.emailStatus, 'failed');
     assert.equal((await api.post('student', `/api/outpasses/${id}/generate`)).status, 200);
   });
 
@@ -370,20 +380,39 @@ describe('warden portal', () => {
     testOutbox.length = 0;
     for (let i = 0; i < 20; i += 1) if (!(await processEmailDeliveries({ limit: 50 })).sent) break;
     assert.ok(testOutbox.some((m) => m.to === 'warden.ngh@example.com' && /\/warden\/outpasses\/\d+/.test(m.text)));
-    assert.ok(testOutbox.some((m) => m.to === 'priya.sharma@example.com' && /Mentor, HOD and Dean/.test(m.text)));
+    assert.ok(testOutbox.some((m) => m.to === 'priya.sharma@example.com' && /Mentor, HOD, Dean, Hostel Warden/.test(m.text)));
   });
 
-  it('still approves, and says so honestly, when the warden became inactive', async () => {
+  it('reports an inactive warden to the administrator, who reassigns the stage', async () => {
     const id = await submitted();
-    await approve('mentor', id);
-    await approve('hod', id);
+    for (const who of ['mentor', 'hod']) await approve(who, id);
     await pool.query('UPDATE users SET is_active = FALSE WHERE id = $1', [ids['WRD-NGH']]);
-    const res = await approve('dean', id);
-    await pool.query('UPDATE users SET is_active = TRUE WHERE id = $1', [ids['WRD-NGH']]);
-    assert.equal(res.status, 200);
-    assert.match(res.body.message, /no active Hostel Warden/);
-    const note = await one("SELECT n.message FROM outpass_notifications x JOIN notifications n ON n.id = x.notification_id WHERE x.outpass_id = $1 AND n.type = 'outpass.approved'", [id]);
-    assert.doesNotMatch(note.message, /Warden has been informed/);
+    try {
+      assert.equal((await approve('dean', id)).body.data.status, 'PENDING_WARDEN');
+      const board = (await api.get('admin', '/api/admin/outpasses/dashboard')).body.data;
+      assert.ok(board.blocked.some((b) => b.id === id && b.level === 'WARDEN'));
+      const r = await api.post('admin', `/api/admin/outpasses/${id}/reassign`, { role: 'warden', facultyId: ids['WRD-ABH'], reason: 'Warden on leave' });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      const w = await approve('wardenAbh', id);
+      assert.equal(w.body.data?.status, 'APPROVED', JSON.stringify(w.body));
+    } finally {
+      await pool.query('UPDATE users SET is_active = TRUE WHERE id = $1', [ids['WRD-NGH']]);
+    }
+  });
+
+  it('still lets the student generate an outpass approved before the warden stage existed', async () => {
+    const id = await submitted();
+    for (const who of ['mentor', 'hod', 'dean']) await approve(who, id);
+    // Recreate a pre-009 record: three approvals, approved by the dean.
+    await pool.query('ALTER TABLE outpass_approvals DISABLE TRIGGER outpass_approvals_guard');
+    await pool.query('ALTER TABLE outpass_requests DISABLE TRIGGER outpass_requests_guard');
+    await pool.query('DELETE FROM outpass_approvals WHERE outpass_id = $1 AND approval_level = 4', [id]);
+    await pool.query("UPDATE outpass_requests SET status = 'APPROVED', current_approval_level = NULL, final_approved_at = now(), final_approved_by = dean_id WHERE id = $1", [id]);
+    await pool.query('ALTER TABLE outpass_requests ENABLE TRIGGER outpass_requests_guard');
+    await pool.query('ALTER TABLE outpass_approvals ENABLE TRIGGER outpass_approvals_guard');
+    assert.equal((await api.post('student', `/api/outpasses/${id}/generate`)).status, 200);
+    const seen = (await api.get('warden', `/api/warden/outpasses/${id}`)).body.data;
+    assert.equal(seen.timeline.find((t) => t.key === 'warden').informational, true);
   });
 });
 
@@ -523,7 +552,7 @@ describe('administration', () => {
     assert.equal((await api.post('admin', '/api/admin/schools', { name: 'school of sciences', code: 'X' })).status, 422);
     assert.equal((await api.del('admin', `/api/admin/schools/${s.body.data.id}`)).status, 200);
     const actions = (await api.get('admin', '/api/admin/outpasses/audit-logs')).body.meta.actions;
-    for (const action of ['outpass.submitted', 'mentor.approved', 'hod.approved', 'dean.approved', 'dean.rejected', 'warden.notified', 'warden.acknowledged', 'document.generated', 'document.downloaded',
+    for (const action of ['outpass.submitted', 'mentor.approved', 'hod.approved', 'dean.approved', 'dean.rejected', 'warden.approved', 'warden.rejected', 'document.generated', 'document.downloaded',
       'outpass.cancelled', 'outpass.revoked', 'outpass.reassigned', 'dean_assignment.changed', 'report.exported', 'outpass_policy.updated']) assert.ok(actions.includes(action), action);
   });
 

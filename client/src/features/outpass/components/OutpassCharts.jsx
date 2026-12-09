@@ -71,7 +71,7 @@ export default function OutpassCharts({ data, loading, error, onRetry, show }) {
     notices: () => counts('notices', 'Warden notifications', (data?.wardenNotifications ?? []).map((row) => ({ id: row.status, name: NOTICE_STATUS[row.status]?.label ?? row.status, total: row.total }))),
     documents: () => counts('documents', 'Documents of approved outpasses', (data?.documents ?? []).map((row) => ({ id: row.status, name: DOCUMENT_STATUS[row.status], total: row.total }))),
     approvers: () => (
-      <ChartCard key="approvers" {...state} className="lg:col-span-2" title="Mentor, HOD and Dean performance" info="Applications each approver has received" empty={!data?.approvers.length}>
+      <ChartCard key="approvers" {...state} className="lg:col-span-2" title="Approver performance" info="Applications each approver has received" empty={!data?.approvers.length}>
         <SimpleTable rowKey={(row) => `${row.level}-${row.id}`} columns={[{ key: 'level', label: 'Stage' }, ...TALLY]} rows={data?.approvers} />
       </ChartCard>
     ),

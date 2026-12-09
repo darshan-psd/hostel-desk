@@ -10,7 +10,8 @@ import { LEVELS, PENDING_STATUSES, REJECTED_STATUSES, WARDEN_TYPE, levelForRole 
  *
  *   student           their own
  *   mentor/hod/dean   applications that reached their stage and are assigned to them
- *   warden            finally approved outpasses of their hostels / blocks
+ *   warden            applications that reached their (final) stage and are assigned to
+ *                     them, plus every finally approved outpass of their hostels / blocks
  *   admin             everything except drafts
  */
 export async function loadViewer(user) {
@@ -24,20 +25,32 @@ export function baseQuery(viewer, add) {
   let from = 'outpass_requests o JOIN outpass_types t ON t.id = o.outpass_type_id';
   const where = [];
   const level = levelForRole(viewer.role);
-  if (level) {
+  if (viewer.role === ROLES.WARDEN) {
+    from += ` LEFT JOIN outpass_approvals mine ON mine.outpass_id = o.id AND mine.approval_level = ${level.level}
+                   AND mine.approver_id = ${add(viewer.id)} AND mine.received_at IS NOT NULL`;
+    const scope = studentScopeSql(viewer.scope, add, { hostel: 'o.hostel_id', block: 'o.block_id' }) ?? 'FALSE';
+    where.push(`(mine.id IS NOT NULL OR (o.final_approved_at IS NOT NULL AND ${scope}))`);
+  } else if (level) {
     from += ` JOIN outpass_approvals mine ON mine.outpass_id = o.id AND mine.approval_level = ${level.level}
                    AND mine.approver_id = ${add(viewer.id)} AND mine.received_at IS NOT NULL`;
   } else if (viewer.role === ROLES.STUDENT) where.push(`o.student_id = ${add(viewer.id)}`);
-  else if (viewer.role === ROLES.WARDEN) {
-    where.push('o.final_approved_at IS NOT NULL', studentScopeSql(viewer.scope, add, { hostel: 'o.hostel_id', block: 'o.block_id' }) ?? 'FALSE');
-  } else if (viewer.role === ROLES.ADMIN) where.push("o.status <> 'DRAFT'");
+  else if (viewer.role === ROLES.ADMIN) where.push("o.status <> 'DRAFT'");
   else where.push('FALSE');
   return { from, where };
 }
 
 /** Named list views. Dashboard cards count with the same conditions the linked lists use. */
 export function viewSql(viewer, view) {
-  if (levelForRole(viewer.role)) {
+  if (viewer.role === ROLES.WARDEN) {
+    // The warden decides, and also oversees every approved outpass of their hostels.
+    const own = {
+      pending: "mine.status = 'PENDING'",
+      rejected: "mine.status = 'REJECTED'",
+      history: "mine.status IN ('APPROVED', 'REJECTED') OR (mine.id IS NULL AND o.final_approved_at IS NOT NULL)",
+      forwarded: 'FALSE',
+    }[view];
+    if (own) return own;
+  } else if (levelForRole(viewer.role)) {
     return {
       pending: "mine.status = 'PENDING'",
       approved: "mine.status = 'APPROVED'",
@@ -59,6 +72,9 @@ export function viewSql(viewer, view) {
     submitted: "o.status <> 'DRAFT'",
   }[view];
 }
+
+/** Outpasses a warden may hear about: at or past their stage. Needs `o`. */
+export const WARDEN_VISIBLE_SQL = "(o.final_approved_at IS NOT NULL OR o.status IN ('PENDING_WARDEN', 'REJECTED_BY_WARDEN'))";
 
 /** Delivery state of a warden notification; needs `x` (outpass_notifications), `n` and `d`. */
 export const WARDEN_STATUS_SQL = `CASE WHEN x.acknowledged_at IS NOT NULL THEN 'ACKNOWLEDGED' WHEN n.read_at IS NOT NULL THEN 'READ'

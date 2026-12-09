@@ -48,8 +48,8 @@ describe('portals', () => {
     expect(['mentor', 'hod', 'dean'].map((role) => getPostLoginPath({ role }))).toEqual(['/mentor', '/hod', '/dean']);
   });
 
-  it('wardens get information, not an approval queue, and nobody gets gate or overdue pages', () => {
-    expect(labels('warden').filter((label) => /pending|approval|reject/i.test(label))).toEqual([]);
+  it('wardens get the final-approval modules, and nobody gets gate or overdue pages', () => {
+    expect(labels('warden')).toEqual(expect.arrayContaining(['Warden Dashboard', 'Student Management', 'Outpass Requests', 'Approved Outpasses', 'Rejected Outpasses', 'Hostel Complaints', 'Notifications', 'My Profile']));
     const all = Object.keys(NAVIGATION).flatMap(labels);
     expect(all.filter((label) => /overdue|extension|gate|scanner|location|outside|entry|movement/i.test(label))).toEqual([]);
   });
@@ -75,7 +75,7 @@ describe('figures and times', () => {
 });
 
 describe('actions', () => {
-  it.each([['mentor', 'Approve & Forward to HOD'], ['hod', 'Approve & Forward to Dean'], ['dean', 'Final Approve']])('%s sees "%s"', async (role, label) => {
+  it.each([['mentor', 'Approve & Forward to HOD'], ['hod', 'Approve & Forward to Dean'], ['dean', 'Approve & Forward to Hostel Warden'], ['warden', 'Final Approve']])('%s sees "%s"', async (role, label) => {
     mocks.role = role;
     mocks.get.mockResolvedValue(outpass({ can: { decide: true } }));
     show(<OutpassDetailPage />, '/x/7', '/x/:id');
@@ -102,14 +102,21 @@ describe('actions', () => {
     mocks.get.mockResolvedValue(outpass({ status: 'PENDING_DEAN', can: { cancel: true } }));
     const { unmount } = show(<OutpassDetailPage />, '/x/7', '/x/:id');
     expect((await screen.findByRole('button', { name: 'Generate Outpass' })).disabled).toBe(true);
-    expect(screen.getByText('Awaiting final approval from Dean.')).toBeTruthy();
+    expect(screen.getByText('Awaiting final approval from the Hostel Warden.')).toBeTruthy();
     unmount();
     mocks.get.mockResolvedValue(outpass({ status: 'APPROVED', can: { generate: true } }));
     show(<OutpassDetailPage />, '/x/7', '/x/:id');
     expect((await screen.findByRole('button', { name: 'Generate Outpass' })).disabled).toBe(false);
   });
 
-  it('a warden can acknowledge and download, never decide', () => {
+  it('a warden decides only what is assigned to them', () => {
+    mocks.role = 'warden';
+    show(<OutpassTable data={[outpass({ outpassNumber: 'DSU-OP-2026-000001', status: 'PENDING_WARDEN', can: { decide: true } }), outpass({ id: 8, outpassNumber: 'DSU-OP-2026-000002', status: 'PENDING_WARDEN', can: { decide: false } })]} />);
+    expect(screen.getAllByRole('button', { name: 'Approve DSU-OP-2026-000001' }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Approve DSU-OP-2026-000002' })).toBeNull();
+  });
+
+  it('a warden can acknowledge a legacy notice and download, without deciding', () => {
     mocks.role = 'warden';
     show(<OutpassTable data={[outpass({ status: 'APPROVED', wardenNotification: { id: 5, status: 'SENT', readAt: null }, can: { acknowledge: true, download: true } })]} />);
     expect(screen.getAllByRole('button', { name: /^Acknowledge/ }).length).toBeGreaterThan(0);

@@ -1,5 +1,21 @@
 # Test reports
 
+## Warden approval stage (2026-12-09)
+
+Environment: local macOS, PostgreSQL 18 `hostel_desk_test`, console email transport (no real email).
+
+| Suite | Result |
+|---|---|
+| Server `npm test` (node:test + supertest) | **242 / 242 passed** |
+| Client `vitest run` | **56 / 56 passed** |
+| Client ESLint | clean |
+| Client production build (`vite build`) | succeeded |
+| API boot against dev DB (`/api/health`, unauthenticated warden route → 401) | passed |
+
+New/changed scenarios in `server/tests/outpass.test.js`: full Mentor→HOD→Dean→Warden run with every notification counted; rejection at each of the 4 stages; double-click approval (409); warden cannot skip the Dean; other-hostel warden cannot view/approve/reject (404); generate/download before final approval (409); inactive warden reported to admin and reassigned; legacy 3-approval outpass still generates; dashboard figures equal their lists; failed email does not undo approval. A test-helper bug meant `wardenAbh` calls hit a non-existent route (false 404 pass); fixed.
+
+Not executed: browser click-through, responsive/visual checks, session-expiry and network-failure E2E in a real browser, dependency audit.
+
 ## Student management & bulk Excel import (2026-12-06)
 
 Environment: local macOS, Node `node:test` + supertest, PostgreSQL 18 `_test` database. No email was sent: imports never send email, and the test transport is forced.

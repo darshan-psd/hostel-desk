@@ -197,7 +197,7 @@ export default function ApplyOutpassPage() {
   const current = data?.key === (id ?? from ?? 'new') ? data : null;
   return (
     <>
-      <PageHeader title={id ? 'Edit Draft' : 'Apply Outpass'} description="Your Mentor, then the HOD, then the Dean must approve. You can generate the outpass after the Dean's approval." />
+      <PageHeader title={id ? 'Edit Draft' : 'Apply Outpass'} description="Your Mentor, then the HOD, then the Dean, then your Hostel Warden must approve. You can generate the outpass after the Warden's final approval." />
       {error ? (
         <Card><ErrorState message={getErrorMessage(error)} onRetry={reload} /></Card>
       ) : !current ? (
