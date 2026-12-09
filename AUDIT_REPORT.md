@@ -1,5 +1,7 @@
 # Full project audit (2026-12-07)
 
+> **Dynamic workflow review (2026-12-09):** authorization for every new transition is enforced on the server (`assertCanDecide` + DB guard triggers): only the stage owner can act; holiday Deans never receive the request; emergency approval requires an authorized role from policy and remarks; the warden can't act before the route completes; admins still can't approve; request type/priority/route are immutable after submit. No new secrets; backups dir is git-ignored.
+
 Covers the server, the client and all six portals (student, staff, admin, warden, estate manager, supervisor).
 
 **Result:** the main workflows work from start to finish. The audit found 13 bugs: 4 high, 6 medium and 3 low.

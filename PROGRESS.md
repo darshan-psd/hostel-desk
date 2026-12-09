@@ -326,6 +326,19 @@ Details: [STUDENT_IMPORT.md](STUDENT_IMPORT.md), [FIELD_MAPPING.md](FIELD_MAPPIN
 - **Student Analytics** (Reports & Analytics, admin and warden): 14 KPIs and 9 charts. A "Student Summary Report" PDF type works for manual and scheduled reports (aggregates only).
 - **Tests:** `server/tests/student-import.test.js` (38 tests). The full suite is 178/178.
 
+
+---
+
+## Dynamic outpass workflow (2026-12-09) — done
+
+- AD role + portal (`/ad`), AD assignments (by school), admin AD user list, `Pending AD` / `Pending Emergency` lists.
+- University Calendar (admin): month grid of effective day types, entries list with search/filters, add/edit, enable/disable, soft remove; audited.
+- Workflow engine with stored snapshot per request (day type, rule, workflow, policy version); calendar changes never re-route submitted requests.
+- Emergency requests: HIGH_PRIORITY first in queues, authorized roles configurable in Outpass Policies, remarks required, bypass recorded, student sees approver contacts.
+- Apply form: Normal/Emergency, live day-type + route preview. Dashboards: AD cards; emergency / holiday / working-day counts for every approver and the warden.
+- PDF and timeline reflect the actual route (skipped / bypassed stages).
+- Known limits: a submitted request's date can't be edited (cancel and re-apply; the DB guard blocks it), so "material change requires re-approval" is enforced by immutability. Rejections keep per-stage `REJECTED_BY_*` statuses.
+
 ---
 
 ## Open items (as of 2026-12-04)

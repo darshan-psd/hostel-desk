@@ -1,5 +1,22 @@
 # Test reports
 
+## Dynamic outpass workflow (2026-12-09)
+
+Environment: local macOS, PostgreSQL 18 `hostel_desk_test`, console email transport (no real email sent).
+
+| Suite | Result |
+|---|---|
+| Server `npm test` | **254 / 254 passed** |
+| Client `vitest run` | **61 / 61 passed** |
+| Client ESLint (`src`, `tests`) | clean |
+| Client `vite build` | succeeded |
+| Dev DB: backup (`backups/hostel_desk-2026-12-09T09-42-42-194Z.dump`), `db:migrate` 010, boot + `/api/health` | passed |
+
+New `server/tests/outpass-workflow.test.js` (11 tests) covers: weekday / Sunday / special working day / holiday-range day types and precedence; routing kept after a later calendar change; routing by departure date and draft re-routing at submit; full working-day chain with no Dean skip; AD rejection; holiday chain with Dean `SKIPPED_BY_POLICY`, never notified or able to act; holiday submit without a Dean assignment; emergency priority, queue order, server-derived priority, mandatory reason/remarks, parallel authorized approvers, bypass record (who/when/why), non-authorized and warden-early attempts (409), rejection, policy-configured approver roles, student emergency contacts; portal isolation and immutability. `server/tests/outpass.test.js` updated to the 5-stage chain.
+Client: action label per role/next stage (incl. holiday AD → Warden, emergency "Authorize Emergency"), apply form route preview and emergency reason validation.
+
+**Not verified:** manual browser click-through of every portal, responsive layouts, `npm audit`. Server ESLint is not configured for flat config (pre-existing).
+
 ## Warden approval stage (2026-12-09)
 
 Environment: local macOS, PostgreSQL 18 `hostel_desk_test`, console email transport (no real email).

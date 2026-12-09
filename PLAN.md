@@ -2,6 +2,13 @@
 
 Plan for the "Hostel Help Desk — Complete System Upgrade" brief, based on the codebase as it stood on 2026-12-05. Status is tracked in [PROGRESS.md](PROGRESS.md), test coverage in [CHECKLIST.md](CHECKLIST.md).
 
+## Dynamic outpass workflow (2026-12-09)
+
+1. Migration 010 (additive; backs up legacy data in place): role `ad`, `ad_assignments`, `university_calendar` (+ Sunday weekly holiday), request workflow columns (type, priority, day type, calendar rule, workflow snapshot, policy version), stage statuses `SKIPPED_BY_POLICY` / `BYPASSED_WITH_AUTHORIZATION`, approval levels renumbered to MENTOR 1, HOD 2, AD 3, DEAN 4, WARDEN 5; generic DB guards.
+2. Engine `outpass.workflow.js`: `dayTypeOf` (date override > weekly rule > working day, Asia/Kolkata), `buildWorkflow`, `assertCanDecide`, `nextStage`. Routes: working day M→H→AD→D→W; holiday M→H→AD→W (Dean skipped); emergency = one authorized approver (policy `emergency_approver_roles`) → W.
+3. Server wiring (submit, decide, notify, query, PDF, reports, dashboards, admin calendar API, AD portal); client (AD portal, apply form type + route preview, dashboards, emergency lists, University Calendar page).
+4. Tests + docs. Done — see PROGRESS.md and TEST_REPORT.md.
+
 ## Warden approval stage (2026-12-09)
 
 1. Migration 009 (additive): statuses, level-4 role check, trigger order, backfill WAITING warden stage for undecided applications.
